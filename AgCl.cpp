@@ -28,12 +28,25 @@ typedef IID *REFIID;
 #include<cctype>
 #include<cstdio>
 #include<cstdlib>
+#include<optional>//std::optional
+#include<expected>//std::expected
 #include<charconv>//std::from_chars
 #include<filesystem>
 #include<algorithm>//std::sort,std::ranges::sort
 #include<functional>//函数调用
 #include<psapi.h>
+#include<set>
 #include "json.hpp"
+//愚人节版本
+const std::set<std::string> APRIL_FOOLS={
+	"15w14a",
+	"1.RV-Pre1",
+	"3D Shareware v1.34",
+	"20w14∞",
+	"22w13oneBlockAtATime",
+	"23w13a_or_b",
+	"24w14potato"
+};
 //
 namespace fs=std::filesystem;
 using json=nlohmann::json;
@@ -66,15 +79,28 @@ const std::string GITHUB="https://github.com/HardyHowe/AgCl",RICKROLL="https://w
 std::string welcome_text[]={"欢迎使用AgCl启动器!\n想要查看帮助请输入help\n命令+help查看指定命令的帮助"};
 std::string quote_error[]={"引号不匹配，请检查你输入的命令"};
 std::string help_0[]={"输入set进入设置\n输入game管理游戏\n输入java管理Java\n输入q退出\n更多帮助请在对应的模式里输入help"};
-std::string help_1[]={"q\n	返回主界面\nshow\n	显示所有配置\nshow <设置项>\n	显示指定配置\nverdiv <数字>\n	开关全局版本隔离\n	1开启隔离,0关闭隔离\nthread <数字>\n	调整游戏优先级\n	数字支持1~5正整数,数字越大优先级越高,3表示正常\nwinsz <参数>\n	调整窗口大小\n	M最大化，m最小化，f全屏，d默认\n	数字x数字自定义(请勿包含空格)\nfileck <数字>\n	启动前文件校验，强烈建议保持开启!!!\n	1开启(默认),0关闭\nmemuse <参数>\n	调整游戏的内存占用\n	a表示自动调整\n	整数+单位自定义，支持的单位:m和g\n	示例1:memuse 2G\n	示例2:memuse 2560m\n	错误示例:memuse 2.5G\n	提醒:只能精确到1M\nmemmgr <参数>\n	可用参数:g1(g1gc),oz(Original ZGC),gz(Generel ZGC)\n	处理器一般的推荐gz,内存不够的推荐g1\nmemopt <参数>\n	开关启动前的内存优化\n	1开启,0关闭\n	推荐内存不足开启，但是会延长启动时间\nargs <参数>\n	调整JVM启动参数\n	d表示默认(推荐)\n	自定义示例:args -Xmx4G -Xss1M\n	未指定的-Xms/-Xmx/GC会用memuse/memmgr填充"};
+std::string help_1[]={"q\n	返回主界面\nshow\n	显示所有配置\nshow <设置项>\n	显示指定配置\nverdiv <数字>\n	开关全局版本隔离\n	1开启隔离,0关闭隔离\nthread <数字>\n	调整游戏优先级\n	数字支持1~5正整数,数字越大优先级越高,3表示正常\nwinsz <参数>\n	调整窗口大小\n	M最大化，m最小化，f全屏，d默认\n	数字x数字自定义(请勿包含空格)\nfileck <数字>\n	启动前文件校验，强烈建议保持开启!!!\n	1开启(默认),0关闭\nmemuse <参数>\n	调整游戏的内存占用\n	a表示自动调整\n	整数+单位自定义，支持的单位:m和g\n	示例1:memuse 2G\n	示例2:memuse 2560m\n	错误示例:memuse 2.5G\n	提醒:只能精确到1M\nmemmgr <参数>\n	可用参数:g1(G1GC),oz(Original ZGC),gz(Generel ZGC)\n	处理器一般的推荐gz,内存不够的推荐g1\nmemopt <参数>\n	开关启动前的内存优化\n	1开启,0关闭\n	推荐内存不足开启，但是会延长启动时间\nargs <参数>\n	调整JVM启动参数\n	d表示默认(推荐)\n	自定义示例:args -Xmx4G -Xss1M\n	未指定的-Xms/-Xmx/GC会用memuse/memmgr填充"};
 std::string help_2[]={"输入show列出java,[#]表示选定的java"};
 std::string help_3[]={"输入show列出版本,输入/版本名进入版本管理"};
+
 std::string init_start[]={"初始化中......"};
 std::string init_ok[]={"初始化完成"};
 std::string init_fail[]={"初始化失败"};
-std::string file_fail[]={"请检查是否授予文件权限"};
+
+std::string file_fail[]={"无法打开文件: "};
+std::string write_fail[]={"文件不可写入: "};
+std::string json_fail[]={"JSON解析失败: "};
+std::string options_fail[]={"options.json写入失败"};
+std::string permission_fail[]={",请检查是否授予足够权限"};
 std::string dir_fail[]={"无法定位目录或打开失败"};
 std::string web_fail[]={"无法打开此url\n可能因为默认浏览器配置不正确或权限不足\n可以自行粘贴到浏览器地址栏:"};
+std::string ver_fail[]={"版本不存在或已被删除: "};
+std::string unknown_fail[]={"未知错误"};
+std::string curl_fail[]={"调用curl失败,请检查相关组件和环境变量是否完整"};
+std::string request_fail[]={"发送请求失败: "};
+std::string curl_ec[]={"curl退出码: "};
+std::string version_manifest_fail[]={"无法获取版本列表: "};
+
 std::string java_start[]={"正在检查Java......"};
 std::string java_ok[]={"检查Java:完毕"};
 std::string java_fail[]={"检查Java:失败"};
@@ -106,7 +132,7 @@ std::string missing_par[]={"缺少足够参数\n请输入help查看帮助"};
 std::string error_par[]={"参数错误，请检查输入\n或输入help查看帮助"};
 std::string too_many_par[]={"参数过多，请检查输入\n提示:如果参数包含空格，记得用\"双引号\""};
 std::string save_ok[]={"设置成功"};
-std::string save_fail[]={"保存失败,请检查配置文件是否被占用"};
+std::string save_fail[]={"保存失败: "};
 //
 std::string too_many_x[]={"x或X只要一个就够了"};
 std::string leading_zero[]={"输入的数字开头不应该是零"};
@@ -273,6 +299,7 @@ bool parse_index(const std::string &s,int &idx,int max){
 	idx=0;
 	for(char c:s){
 		if(c<'0'||c>'9') return false;
+		if(idx>(INT_MAX-9)/10) return false;
 		idx=idx*10+(c-'0');
 		if(idx>=max) return false;//防溢出
 	}
@@ -286,12 +313,131 @@ bool save_json_to_file(const std::string &path,const json &j){
 	return true;
 }
 //从json文件中读取配置
-bool load_json_from_file(const std::string &path,json &out){
+std::expected<json,std::string> load_json_from_file(const std::string &path){
 	std::ifstream fin(path);
-	if(!fin.is_open()){out=json::object();return false;}
-	try{fin>>out;}catch(json::exception&){out=json::object();return false;}
-	return true;
+	if(!fin.is_open()){return std::unexpected(file_fail[lang]+path);}
+	json out;
+	try{fin>>out;}catch(json::exception &e){return std::unexpected(std::string(json_fail[lang])+e.what());}
+	return out;
 }
+//获取JSON:官方v2-BMCLAPIv2-官方v1-BMCLAPIv1
+std::expected<json,std::string> fetch_version_manifest(){
+	const std::vector<std::string> urls={"https://launchermeta.mojang.com/mc/game/version_manifest_v2.json","https://bmclapi2.bangbang93.com/mc/game/version_manifest_v2.json","https://launchermeta.mojang.com/mc/game/version_manifest.json","https://bmclapi2.bangbang93.com/mc/game/version_manifest.json"};
+	std::string last_err=unknown_fail[lang];
+	for(const auto &url:urls){
+		for(int attempt=1;attempt<=3;attempt++){
+			//-L跟随重定向,-sS静默但显示错误,-f:HTTP错误返回非零
+			//--connect-timeout,--max-time防卡死,-A设置UA避免被WAF拦截
+			std::string cmd="curl -L -sS -f --connect-timeout 5 --max-time 20 -A \"AgCl/1.0\" \""+url+"\"";
+			FILE *pipe=_popen(cmd.c_str(),"r");
+			if(!pipe){
+				//_popen本身失败是环境问题,重试同样会失败,直接换下一个URL
+				last_err=curl_fail[lang];
+				break;
+			}
+			std::string output;
+			char buf[4096];
+			while(fgets(buf,sizeof(buf),pipe)) output+=buf;
+			int code=_pclose(pipe);
+			if(code!=0||output.empty()){
+				//网络层失败connection reset,超时,HTTP错误
+				last_err=request_fail[lang]+url+" ("+curl_ec[lang]+std::to_string(code)+")";
+				if(attempt<3) Sleep(500);
+				continue;
+			}
+			try{
+				return json::parse(output);
+			}catch(json::exception &e){
+				//内容可能被截断,重试一次
+				last_err=json_fail[lang]+url+" ("+e.what()+")";
+				if(attempt<3) Sleep(500);
+			}
+		}
+	}
+	return std::unexpected(version_manifest_fail[lang]+last_err);
+}
+//解析"X.Y"/"X.Y.Z",失败false
+struct ParsedVer{
+	int major=-1,minor=-1,patch=-1;
+	bool ok=false;
+};ParsedVer parse_ver(const std::string &id){
+	ParsedVer p;
+	size_t i=0;
+	auto read_int=[&](int &out)->bool{
+		size_t start=i;
+		out=0;
+		while(i<id.size()&&std::isdigit(static_cast<unsigned char>(id[i]))){
+			out=out*10+(id[i]-'0');
+			i++;
+		}
+		return i>start;
+	};
+	if(!read_int(p.major)) return p;
+	if(i>=id.size()||id[i]!='.') return p;
+	i++;
+	if(!read_int(p.minor)) return p;
+	if(i<id.size()&&id[i]=='.'){
+		i++;
+		if(!read_int(p.patch)) return p;
+	}
+	//排除-rc,-pre
+	if(i<id.size()) return p;
+	p.ok=true;
+	return p;
+}
+//解析预览版
+struct VersionEntry{
+	std::string id;
+	std::string releaseTime;
+	std::string type;
+};
+//解析预览版的正式版前缀,失败空串
+std::string prefix_ver(const std::string &id){
+	size_t p=id.find('-');
+	if(p==std::string::npos) return "";
+	std::string pre=id.substr(0,p);
+	//匹配\d+\.\d+(\.\d+)?
+	int dots=0;
+	for(char c:pre){
+		if(c=='.') dots++;
+		else if(!std::isdigit(static_cast<unsigned char>(c))) return "";
+	}
+	if(dots<1||dots>2) return "";
+	return pre;
+}
+//快照计算归属版本
+std::map<std::string,std::string> build_snapshot_owners(const std::vector<VersionEntry> &all){
+	std::map<std::string,std::string> owner;
+	//先按releaseTime升序排一份
+	std::vector<VersionEntry> sorted=all;
+	std::sort(sorted.begin(),sorted.end(),[](const VersionEntry &a,const VersionEntry &b){
+		return a.releaseTime<b.releaseTime;
+	});
+	
+	for(size_t i=0;i<sorted.size();i++){
+		const auto &e=sorted[i];
+		if(e.type!="snapshot") continue;
+		if(APRIL_FOOLS.contains(e.id)) continue;
+		
+		//id有前缀
+		std::string pre=prefix_ver(e.id);
+		if(!pre.empty()){
+			owner[e.id]=pre;
+			continue;
+		}
+		//否则找release
+		std::string belong;
+		for(size_t j=i+1;j<sorted.size();j++){
+			if(sorted[j].type=="release"){
+				belong=sorted[j].id;
+				break;
+			}
+		}
+		owner[e.id]=belong.empty()?"unknown":belong;
+	}
+	return owner;
+}
+
 //打开网址
 bool web(const std::string &url){
 	if(url.empty()) return false;
@@ -352,7 +498,19 @@ bool init(){
 //扫描java
 std::vector<std::string> scan_registry_java(){
 	std::vector<std::string> result;
-	const std::vector<std::wstring> roots={L"SOFTWARE\\JavaSoft\\JDK",L"SOFTWARE\\JavaSoft\\Java Development Kit"};
+	const std::vector<std::wstring> roots={
+		L"SOFTWARE\\JavaSoft\\JDK",
+		L"SOFTWARE\\JavaSoft\\Java Development Kit",
+		L"SOFTWARE\\JavaSoft\\Java Runtime Environment",
+		L"SOFTWARE\\Eclipse Adoptium\\JDK",
+		L"SOFTWARE\\Eclipse Foundation\\JDK",
+		L"SOFTWARE\\AdoptOpenJDK\\JDK",
+		L"SOFTWARE\\Microsoft\\JDK",
+		L"SOFTWARE\\Azul Systems\\Zulu",
+		L"SOFTWARE\\Amazon Corretto",
+		L"SOFTWARE\\BellSoft\\Liberica",
+		L"SOFTWARE\\Semeru\\OpenJDK"
+	};
 	for(const auto &root:roots){
 		for(DWORD view:{KEY_WOW64_64KEY,KEY_WOW64_32KEY}){
 			HKEY hRoot=nullptr;
@@ -407,8 +565,7 @@ struct RelVer{
 	int stage=0;//0=正式,1=rc,2=pre,越小越新
 	long long stageNum=0;
 	bool ok=false;
-};
-static RelVer parse_release(const std::string &s){
+};static RelVer parse_release(const std::string &s){
 	RelVer r;
 	size_t i=0;
 	long long v;
@@ -458,8 +615,7 @@ struct SnapVer{
 	long long year=0,week=0;
 	char letter=' ';
 	bool ok=false;
-};
-static SnapVer parse_snapshot(const std::string &s){
+};static SnapVer parse_snapshot(const std::string &s){
 	SnapVer r;
 	size_t i=0;
 	long long y,w;
@@ -612,11 +768,13 @@ bool check_java_runs(const std::string &exe_path,std::string &version){
 //加载java列表
 bool load_java(){
 	java_loaded=true;
-	if(!load_json_from_file(JAVA_FILE,java_data)){
+	auto r=load_json_from_file(JAVA_FILE);
+	if(!r){
 		java_data=json::object({{"list",json::array()},{"use","auto"}});
 		java_writable=!fs::exists(JAVA_FILE);
 		return false;
 	}
+	java_data=*r;
 	if(!java_data.is_object()) java_data=json::object();
 	if(!java_data.contains("list")||!java_data["list"].is_array()) java_data["list"]=json::array();
 	if(!java_data.contains("use")||!java_data["use"].is_string()) java_data["use"]="auto";
@@ -632,23 +790,35 @@ bool save_java(){
 //同步结果
 struct SyncResult{unsigned short added=0,removed=0;};
 //启动时同步Java列表:注册表新增的加入,现有条目验证失败则移除
-bool sync_java(SyncResult &res){
+bool sync_java(SyncResult &res,bool quick=false){
 	res.added=0;
 	res.removed=0;
 	if(!java_loaded) load_java();
 	if(!java_data.contains("list")||!java_data["list"].is_array()) return false;
 	auto &list=java_data["list"];
 	std::string cur_use=java_data.value("use",std::string("auto"));
+	std::error_code ec;
 	//1.验证现有条目:不可用的移除
 	for(auto it=list.begin();it!=list.end();){
 		std::string path,ver;
-		if(it->is_object()&&it->contains("path")&&(*it)["path"].is_string()) path=(*it)["path"].get<std::string>();
-		if(path.empty()||!check_java_runs(path,ver)){
+		if(it->is_object()){
+			path=it->value("path","");
+			ver=it->value("version","");
+		}
+		bool ok=false;
+		if(!path.empty()&&fs::is_regular_file(path,ec)){
+			if(quick&&!ver.empty()) ok=true;//快检:文件在且有缓存版本号即认为可用
+			else ok=check_java_runs(path,ver);
+		}
+		if(!ok){
 			if(!path.empty()&&cur_use==path) java_data["use"]="auto";
 			it=list.erase(it);
 			res.removed++;
 		}
-		else it++;
+		else{
+			if(!quick&&it->is_object()) (*it)["version"]=ver;//全检时回写版本号
+			it++;
+		}
 	}
 	//2.从注册表扫描,去重后加入
 	std::vector<std::string> candidates=scan_registry_java();
@@ -659,7 +829,7 @@ bool sync_java(SyncResult &res){
 		});
 		std::string ver;
 		if(exists) continue;
-		if(check_java_runs(exe,ver)){
+		if(check_java_runs(exe,ver)){//新条目必须完整检测一次
 			json entry=json::object();
 			entry["path"]=exe;
 			entry["version"]=ver;
@@ -685,7 +855,8 @@ int get_required_java(const std::string &ver){
 	RelVer r=parse_release(ver);
 	if(!r.ok) return 8;
 	if(r.num[0]==1){
-		if(r.num[1]>=21) return 21;
+		if(r.num[1]>20) return 21;
+		if(r.num[1]==20&&r.num[2]>=5) return 21;
 		if(r.num[1]>=18) return 17;
 		if(r.num[1]>=17) return 16;
 	}
@@ -714,11 +885,13 @@ std::string select_java(const std::string &ver){
 //加载配置
 bool load_options(){
 	opt_loaded=true;
-	if(!load_json_from_file(OPT_FILE,config)){
+	auto r=load_json_from_file(OPT_FILE);
+	if(!r){
 		opt_writable=!fs::exists(OPT_FILE);
 		config=json::object();
 		return false;
 	}
+	config=*r;
 	if(!config.is_object()){
 		config=json::object();
 		opt_writable=true;
@@ -733,19 +906,21 @@ bool save_options(){
 	return save_json_to_file(OPT_FILE,config);
 }
 //获取配置(存在->True,将key的value赋值到out_val)
-bool get_opt(const std::string &key,std::string &out_val){
+std::optional<std::string> get_opt(const std::string &key){
 	if(!opt_loaded) load_options();
 	auto it=config.find(key);
-	if(it==config.end()||!it->is_string()) return false;
-	out_val=it->get<std::string>();
-	return true;
+	if(it==config.end()||!it->is_string()) return std::nullopt;
+	return it->get<std::string>();
 }
 //设置配置options.json
-bool set_opt(const std::string &key,const std::string &val){
+std::expected<void,std::string> set_opt(const std::string &key,const std::string &val){
 	if(!opt_loaded) load_options();
-	if(!opt_writable) return false;  //防止覆盖
-	config[key]=val;
-	return save_options();
+	if(!opt_writable) return std::unexpected(write_fail[lang]+permission_fail[lang]);
+	json next=config;
+	next[key]=val;
+	if(!save_json_to_file(OPT_FILE,next)) return std::unexpected(options_fail[lang]+permission_fail[lang]);
+	config=std::move(next);
+	return {};
 }
 //版本配置路径
 std::string ver_file_path(const std::string &ver){
@@ -756,14 +931,17 @@ std::string ver_file_path(const std::string &ver){
 bool load_ver(const std::string &ver){
 	if(!remain(ver)) return false;
 	ver_loaded=true;
-	if(!load_json_from_file(ver_file_path(ver),ver_config)) return false;
+	auto r=load_json_from_file(ver_file_path(ver));
+	if(!r){ver_config=json::object();return false;}
+	ver_config=*r;
 	if(!ver_config.is_object()) ver_config=json::object();
 	return true;
 }
 //保存版本配置
-bool save_ver(const std::string &ver){
-	if(!remain(ver)) return false;
-	return save_json_to_file(ver_file_path(ver),ver_config);
+std::expected<void,std::string> save_ver(const std::string &ver){
+	if(!remain(ver)) return std::unexpected(ver_fail[lang]+ver);
+	if(!save_json_to_file(ver_file_path(ver),ver_config)) return std::unexpected(write_fail[lang]+ver_file_path(ver));
+	return {};
 }
 //读取版本配置(仅当前版本)
 bool get_ver_opt(const std::string &key,std::string &out,const std::string &ver){
@@ -774,15 +952,36 @@ bool get_ver_opt(const std::string &key,std::string &out,const std::string &ver)
 	return true;
 }
 //写入版本配置
-bool set_ver_opt(const std::string &key,const std::string &val,const std::string &ver){
-	if(!remain(ver)) return false;
-	ver_config[key]=val;
-	return save_ver(ver);
+std::expected<void,std::string> set_ver_opt(const std::string &key,const std::string &val,const std::string &ver){
+	if(!remain(ver)) return std::unexpected(ver_fail[lang]+ver);
+	json next=ver_config;
+	next[key]=val;
+	if(!save_json_to_file(ver_file_path(ver),next)) return std::unexpected(write_fail[lang]+ver_file_path(ver));
+	ver_config=std::move(next);
+	return {};
+}
+//删除版本独立配置项
+std::expected<void,std::string> erase_ver_opt(const std::string &key,const std::string &ver){
+	if(!remain(ver)) return std::unexpected(ver_fail[lang]+ver);
+	json next=ver_config;
+	next.erase(key);
+	if(!save_json_to_file(ver_file_path(ver),next)) return std::unexpected(write_fail[lang]+ver_file_path(ver));
+	ver_config=std::move(next);
+	return {};
 }
 //输出设置项
-bool get_eff_opt(const std::string &k,std::string &v,const std::string &V){
-	if(remain(V)&&get_ver_opt(k,v,V)&&!v.empty()) return true;
-	return get_opt(k,v);
+std::optional<std::string> get_eff_opt(const std::string &key,const std::string &ver){
+	if(remain(ver)){
+		auto r=load_json_from_file(ver_file_path(ver));
+		if(r&&r->is_object()){
+			auto it=r->find(key);
+			if(it!=r->end()&&it->is_string()){
+				std::string s=it->get<std::string>();
+				if(!s.empty()) return s;
+			}
+		}
+	}
+	return get_opt(key);
 }
 //命令解析
 bool parse_line(const std::string &line,std::vector<std::string> &args){
@@ -896,20 +1095,22 @@ std::vector<std::string> default_jvm_args(const std::string &memuse,const std::s
 //把用户自定义参数和缺失的默认项合并
 std::vector<std::string> merge_jvm_args(const std::string &custom,const std::string &memuse,const std::string &memmgr){
 	std::vector<std::string> v=split_by_space(custom);
-	bool has_xms=false,has_xmx=false,has_gc=false;
+	bool has_xms=false,has_xmx=false,has_enc=false,has_gc=false;
 	for(const auto &t:v){
 		if(t.starts_with("-Xms")) has_xms=true;
 		else if(t.starts_with("-Xmx")) has_xmx=true;
+		else if(t.starts_with("-Dfile.encoding")) has_enc=true;
 		else if(t=="-XX:+UseG1GC"||t=="-XX:+UseZGC"||t=="-XX:+UseSerialGC"||t=="-XX:+UseParallelGC"||t=="-XX:+UseConcMarkSweepGC") has_gc=true;
 	}
 	if(!has_xms) v.push_back("-Xms"+memuse);
 	if(!has_xmx) v.push_back("-Xmx"+memuse);
+	if(!has_enc) v.push_back("-Dfile.encoding=UTF-8");
 	if(!has_gc){
-		if(memmgr=="g1") v.push_back("-XX:+UseG1GC");
-		else if(memmgr=="oz") v.push_back("-XX:+UseZGC");
-		else if(memmgr=="gz"){
-			v.push_back("-XX:+UseZGC");
-			v.push_back("-XX:+ZGenerational");
+		//用户没指定GC时,按memmgr补上默认GC及配套调优参数
+		//跳过已单独补过的-Xms/-Xmx/-Dfile.encoding,只取GC相关
+		for(const auto &d:default_jvm_args(memuse,memmgr)){
+			if(d.starts_with("-Xms")||d.starts_with("-Xmx")||d.starts_with("-Dfile.encoding")) continue;
+			v.push_back(d);
 		}
 	}
 	return v;
@@ -971,11 +1172,28 @@ std::string replace_vars(const std::string &s,const std::string &ver,const std::
 	return r;
 }
 //解压zip到目录(仅dll,用于natives)
+std::string ps_quote(const std::string &s){
+	std::string r="'";
+	for(char c:s){if(c=='\'') r+="''"; else r+=c;}
+	return r+"'";
+}
 void extract_natives(const std::string &zip_path,const std::string &dest){
-	std::string cmd="powershell -NoProfile -Command \"Expand-Archive -LiteralPath '"+zip_path+"' -DestinationPath '"+dest+"' -Force\" >nul 2>&1";
-	//暂时用这个稳定性一般的方案
-	int r=system(cmd.c_str());
-	if(r!=0) spr(native_unzip_fail[lang]+zip_path);
+	std::wstring cmd=L"powershell -NoProfile -Command \"Expand-Archive -LiteralPath "+utf8_to_wstring(ps_quote(zip_path))+L" -DestinationPath "+utf8_to_wstring(ps_quote(dest))+L" -Force\"";
+	STARTUPINFOW si{sizeof(si)};
+	si.dwFlags=STARTF_USESHOWWINDOW;
+	si.wShowWindow=SW_HIDE;
+	PROCESS_INFORMATION pi{};
+	std::vector<wchar_t> buf(cmd.begin(),cmd.end()); buf.push_back(0);
+	if(!CreateProcessW(nullptr,buf.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi)){
+		spr(native_unzip_fail[lang]+zip_path);
+		return;
+	}
+	WaitForSingleObject(pi.hProcess,30000);
+	DWORD code=1;
+	GetExitCodeProcess(pi.hProcess,&code);
+	CloseHandle(pi.hProcess);
+	CloseHandle(pi.hThread);
+	if(code!=0) spr(native_unzip_fail[lang]+zip_path);
 }
 //把version json的arguments.jvm/game数组展开到out
 void collect_args(const json &arr,std::vector<std::string> &out,const std::string &ver,const std::string &game_dir,const std::string &natives,const std::string &cp,const std::string &asset_index){
@@ -987,6 +1205,44 @@ void collect_args(const json &arr,std::vector<std::string> &out,const std::strin
 			else if(v.is_array()) for(auto &y:v) if(y.is_string()) out.push_back(replace_vars(y.get<std::string>(),ver,game_dir,natives,cp,asset_index));
 		}
 	}
+}
+//启动后最大化/最小化窗口
+struct WinFindCtx{
+	std::wstring title_part;
+	std::wstring cls_part;
+	HWND found=nullptr;
+};
+BOOL CALLBACK find_game_window_proc(HWND hwnd,LPARAM lp){
+	auto *ctx=reinterpret_cast<WinFindCtx*>(lp);
+	wchar_t title[256]={},cls[128]={};
+	GetWindowTextW(hwnd,title,256);
+	GetClassNameW(hwnd,cls,128);
+	if(wcsstr(title,ctx->title_part.c_str())||wcsstr(cls,ctx->cls_part.c_str())){
+		if(IsWindowVisible(hwnd)&&GetWindow(hwnd,GW_OWNER)==nullptr){
+			ctx->found=hwnd;
+			return FALSE;
+		}
+	}
+	return TRUE;
+}
+DWORD WINAPI window_ctl_thread(LPVOID lp){
+	int flag=reinterpret_cast<std::intptr_t>(lp);
+	for(int i=0;i<60;i++){
+		WinFindCtx ctx;
+		ctx.title_part=L"Minecraft";
+		ctx.cls_part=L"GLFW30";
+		EnumWindows(find_game_window_proc,reinterpret_cast<LPARAM>(&ctx));
+		if(!ctx.found){
+			ctx.cls_part=L"LWJGL";
+			EnumWindows(find_game_window_proc,reinterpret_cast<LPARAM>(&ctx));
+		}
+		if(ctx.found){
+			ShowWindow(ctx.found,flag);
+			break;
+		}
+		Sleep(500);
+	}
+	return 0;
 }
 //启动脚本
 void launch(const std::string &ver){
@@ -1002,9 +1258,7 @@ void launch(const std::string &ver){
 	json mcv;
 	try{fin>>mcv;}catch(json::exception&){spr(launch_json_fail);return;}
 	//2.是否隔离
-	std::string verdiv;
-	get_eff_opt("verdiv",verdiv,ver);
-	std::string game_dir=(verdiv=="1")?ver_dir:mc_dir;
+	std::string game_dir=(get_eff_opt("verdiv",ver).value_or("")=="1")?ver_dir:mc_dir;
 	//3.选java
 	std::string java_exe=select_java(ver);
 	if(java_exe.empty()){
@@ -1067,10 +1321,9 @@ void launch(const std::string &ver){
 	std::vector<std::string> jvm;
 	std::vector<std::string> game;
 	//从配置读memuse/memmgr/args
-	std::string memuse,memmgr,args_raw;
-	get_eff_opt("memuse",memuse,ver);
-	get_eff_opt("memmgr",memmgr,ver);
-	get_eff_opt("args",args_raw,ver);
+	std::string memuse=get_eff_opt("memuse",ver).value_or("");
+	std::string memmgr=get_eff_opt("memmgr",ver).value_or("");
+	std::string args_raw=get_eff_opt("args",ver).value_or("");
 	if(memuse=="auto"||memuse.empty()) memuse=resolve_memuse_auto();
 	if(memmgr=="auto"||memmgr.empty()){
 		std::string jver;
@@ -1093,20 +1346,24 @@ void launch(const std::string &ver){
 		for(auto &t:toks) game.push_back(replace_vars(t,ver,game_dir,natives_dir,cp,asset_index));
 	}
 	//7.窗口尺寸
-	std::string winsz;
-	get_eff_opt("winsz",winsz,ver);
+	std::string winsz=get_eff_opt("winsz",ver).value_or("");
 	if(winsz=="f"||winsz=="F") game.push_back("--fullscreen");
+	else if(winsz=="M"||winsz=="m"){
+		int flag=(winsz=="M")?SW_MAXIMIZE:SW_MINIMIZE;
+		HANDLE h=CreateThread(nullptr,0,window_ctl_thread,reinterpret_cast<LPVOID>(static_cast<std::intptr_t>(flag)),0,nullptr);
+		if(h) CloseHandle(h);
+	}
 	else if(winsz.contains('x')){
 		size_t p=winsz.find('x');
 		if(p>0&&p+1<winsz.size()){
-			game.push_back("--width"); game.push_back(winsz.substr(0,p));
-			game.push_back("--height"); game.push_back(winsz.substr(p+1));
+			game.push_back("--width");
+			game.push_back(winsz.substr(0,p));
+			game.push_back("--height");
+			game.push_back(winsz.substr(p+1));
 		}
 	}
-	/////////////////////////////////////////最大化和最小化的处理暂未实现
 	//8.memopt
-	std::string memopt;
-	get_eff_opt("memopt",memopt,ver);
+	std::string memopt=get_eff_opt("memopt",ver).value_or("");
 	if(memopt=="1") mem_optimize();
 	//9.拼完整命令行
 	std::vector<std::string> cmd;
@@ -1141,13 +1398,12 @@ void launch(const std::string &ver){
 		return;
 	}
 	//设置优先级
-	std::string th;
-	get_eff_opt("thread",th,ver);
+	std::string thread=get_eff_opt("thread",ver).value_or("");
 	DWORD prio=NORMAL_PRIORITY_CLASS;
-	if(th=="1") prio=IDLE_PRIORITY_CLASS;
-	else if(th=="2") prio=BELOW_NORMAL_PRIORITY_CLASS;
-	else if(th=="4") prio=ABOVE_NORMAL_PRIORITY_CLASS;
-	else if(th=="5") prio=HIGH_PRIORITY_CLASS;
+	if(thread=="1") prio=IDLE_PRIORITY_CLASS;
+	else if(thread=="2") prio=BELOW_NORMAL_PRIORITY_CLASS;
+	else if(thread=="4") prio=ABOVE_NORMAL_PRIORITY_CLASS;
+	else if(thread=="5") prio=HIGH_PRIORITY_CLASS;
 	SetPriorityClass(pi.hProcess,prio);
 	CloseHandle(pi.hProcess);
 	CloseHandle(pi.hThread);
@@ -1171,10 +1427,11 @@ short stmain(const std::string &s){
 	if(t=="uninst"||t=="uninstall") return -32768;
 	return 0;
 }
-void setpr(const std::string &k,const std::string &V){
-	std::string v;
-	if(get_eff_opt(k,v,V)) spr(k+" = "+v);
-	else spr(k+": "+unknown_set[lang]);
+void setpr(const std::string &key,const std::string &ver){
+	auto val=get_eff_opt(key,ver);
+	if(val) spr(key+" = "+*val);
+	else spr(key+": "+unknown_set[lang]);
+	return;
 }
 //set界面编号
 short stset(const std::string &s){
@@ -1214,12 +1471,9 @@ short stjava(const std::string &s){
 }
 //设置并提示结果
 void set_save(const std::string &key,const std::string &val,const std::string &ver){
-	bool ok=false;
-	if(!remain(ver)) ok=set_opt(key,val);
-	else ok=set_ver_opt(key,val,ver);
-	if(ok) spr(save_ok);
-	else spr(save_fail);
-	return;//加上不影响
+	auto r=remain(ver)?set_ver_opt(key,val,ver):set_opt(key,val);
+	if(r) spr(save_ok);
+	else spr(save_fail[lang]+r.error());
 }
 //进入子界面
 void submode(const std::string &run,const std::vector<std::string> &args,std::function<bool(const std::vector<std::string>&)> handler){
@@ -1250,7 +1504,11 @@ bool doset(const std::vector<std::string> &args,const std::string &ver){
 	short cmd=stset(stcvt(args[0]));
 	if(args.size()==1&&cmd>0){
 		if(!remain(ver)) spr(missing_par);
-		else set_save(stcvt(args[0]),"",ver);
+		else{
+			auto r=erase_ver_opt(stcvt(args[0]),ver);
+			if(r) spr(save_ok);
+			else spr(save_fail[lang]+r.error());
+		}
 		return false;
 	}
 	bool will_exit=false;
@@ -1286,9 +1544,8 @@ bool doset(const std::vector<std::string> &args,const std::string &ver){
 				else if(!dir(DIR+"/"+CONF_DIR)) spr(dir_fail);
 			}
 			else{
-				std::string vd;
-				get_eff_opt("verdiv",vd,ver);
-				std::string base=(vd=="1")?(DIR+"/.minecraft/versions/"+ver):(DIR+"/.minecraft");
+				std::string verdiv=get_eff_opt("verdiv",ver).value_or("");
+				std::string base=(verdiv=="1")?(DIR+"/.minecraft/versions/"+ver):(DIR+"/.minecraft");
 				if(args.size()==1){if(!dir(base)) spr(dir_fail);}
 				else if(args.size()==2){
 					std::string t=stcvt(args[1]);
@@ -1367,9 +1624,9 @@ bool doset(const std::vector<std::string> &args,const std::string &ver){
 							}
 						}
 					}
-					if(locatex==-1||locate1==-1||locate2==-1) report=error_par;
-					else if(args[1][locate1]=='0'||args[1][locate2]=='0') report=leading_zero;
-					else if(report==nullptr){//拆分
+					if(!report&&(locatex==-1||locate1==-1||locate2==-1)) report=error_par;
+					else if(!report&&(args[1][locate1]=='0'||args[1][locate2]=='0')) report=leading_zero;
+					else if(!report){//拆分
 						int winx=0,winy=0,scrx=GetSystemMetrics(SM_CXSCREEN),scry=GetSystemMetrics(SM_CYSCREEN);
 						std::from_chars(args[1].data()+locate1,args[1].data()+locatex,winx);
 						std::from_chars(args[1].data()+locate2,args[1].data()+strsize,winy);
@@ -1652,7 +1909,7 @@ bool dojava(const std::vector<std::string> &args){//更正-6~10
 		}
 		case 1:{//搜索java
 			SyncResult r;
-			if(!sync_java(r)) spr(java_fail);
+			if(!sync_java(r,false)) spr(java_fail);
 			else{
 				bool d=r.added+r.removed;
 				if(d&&!save_java()) spr(save_fail);
@@ -1793,7 +2050,7 @@ int main(){
 	load_options();
 	load_java();
 	SyncResult jr;
-	if(!sync_java(jr)) spr(java_fail);
+	if(!sync_java(jr,true)) spr(java_fail);
 	else{
 		spr(java_ok);
 		unsigned short more=jr.added,less=jr.removed;
@@ -1803,7 +2060,6 @@ int main(){
 		if(more+less&&!save_java()) spr(save_fail);
 	}
 	spr(welcome_text);
-	
 	while(true){
 		std::string line;
 		if(!ipt(line,"")){
