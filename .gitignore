@@ -1,0 +1,24 @@
+# 构建产物
+*.o
+*.res
+*.exe
+
+# RedPandaCpp / Dev-C++
+app.ico
+AgCl.dev
+AgCl.layout
+AgCl.bookmarks
+AgCl.debug
+AgCl_private.h
+AgCl_private.rc
+makefile.win
+
+# 运行时数据
+.agcl/
+.minecraft/
+
+# 系统文件
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
