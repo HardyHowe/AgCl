@@ -29,6 +29,7 @@ typedef IID *REFIID;
 #include<expected>//std::expected
 #include<charconv>//std::from_chars
 #include<filesystem>//文件系统
+namespace fs=std::filesystem;
 #include<algorithm>//std::sort,std::ranges::sort
 #include<functional>//函数调用
 #include<map>//std::map
@@ -39,7 +40,9 @@ typedef IID *REFIID;
 #include<psapi.h>
 #include<set>
 #include<json.hpp>//JSON
-#include<variable.h>//显示的文本
+using json=nlohmann::json;
+#include<variable.h>//一堆全局变量
+//Http(s)等
 #ifndef CPPHTTPLIB_OPENSSL_SUPPORT
 #define CPPHTTPLIB_OPENSSL_SUPPORT
 #endif
@@ -48,8 +51,13 @@ typedef IID *REFIID;
 #include<httplib.h>//httplib v0.22.0
 #include<cacert.pem.h>//CA
 #pragma GCC diagnostic pop
-namespace fs=std::filesystem;
-using json=nlohmann::json;
+//pystring
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#define PYSTRING_HEADER_ONLY 1
+#include<pystring/pystring.h>
+#pragma GCC diagnostic pop
+
 //解析URL成 scheme/host/port/path, httplib::Client需要分开传
 struct URL_PARTS{
 	std::string scheme,host,path;
@@ -81,7 +89,7 @@ std::optional<std::string> HttpGet(const std::string &url){
 	std::string base=u.scheme+"://"+u.host+":"+std::to_string(u.port);
 	httplib::Client cli(base);
 	cli.set_follow_location(true);//跟随BMCLAPI的302
-	
+	cli.load_ca_cert_store(reinterpret_cast<const char*>(cacert_pem), cacert_pem_len);
 	cli.set_connection_timeout(10,0);
 	cli.set_read_timeout(30,0);
 	auto res=cli.Get(u.path);
@@ -115,7 +123,6 @@ bool Ipt(std::string &sinput,const std::string &type){
 }
 //文本输出
 void Spr(const std::string &s){printf("%s\n",s.c_str());}
-void Spr(const std::string *arr){Spr(arr[lang]);}
 //按空格分割字符串成vector
 std::vector<std::string> SplitBySpace(const std::string &s){
 	std::vector<std::string> v;
@@ -222,9 +229,9 @@ bool SaveJsonToFile(const std::string &path,const json &j){
 //从json文件中读取配置
 std::expected<json,std::string> LoadJsonFromFile(const std::string &path){
 	std::ifstream fin(path);
-	if(!fin.is_open()){return std::unexpected(file_fail[lang]+path);}
+	if(!fin.is_open()){return std::unexpected(file_fail+path);}
 	json out;
-	try{fin>>out;}catch(json::exception &e){return std::unexpected(std::string(json_fail[lang])+e.what());}
+	try{fin>>out;}catch(json::exception &e){return std::unexpected(std::string(json_fail)+e.what());}
 	return out;
 }
 //打开网址
@@ -246,19 +253,19 @@ bool Init(){
 	wchar_t buf[MAX_PATH];
 	DWORD len=GetModuleFileNameW(nullptr,buf,MAX_PATH);
 	if(len==0||len==MAX_PATH){
-		Spr(init_fail[lang]+dir_fail[lang]);
+		Spr(init_fail+dir_fail);
 		return false;
 	}
 	wchar_t *p=wcsrchr(buf,L'\\');
 	if(!p){
-		Spr(init_fail[lang]+dir_fail[lang]);
+		Spr(init_fail+dir_fail);
 		return false;
 	}
 	*p=L'\0';//截掉文件名,保留目录
 	DIR=WstringToUtf8(buf);
 	//切换到程序所在目录,保证相对路径(.minecraft/.agcl)始终基于程序目录
 	if(!SetCurrentDirectoryW(Utf8ToWstring(DIR).c_str())){
-		Spr(init_fail[lang]+dir_fail[lang]);
+		Spr(init_fail+dir_fail);
 		return false;
 	}
 	//数据目录
@@ -280,7 +287,7 @@ bool Init(){
 	//.minecraft
 	if(!fs::is_directory(".minecraft",ec)) fs::create_directory(".minecraft",ec);
 	if(!(fs::is_regular_file(OPT_FILE,ec)&&fs::is_regular_file(JAVA_FILE,ec)&&fs::is_directory(GAME_DIR,ec)&&fs::is_directory(".minecraft",ec))){
-		Spr(init_fail[lang]+file_fail[lang]);
+		Spr(init_fail+file_fail);
 		return false;
 	}
 	//确认文件存在
@@ -464,12 +471,12 @@ std::vector<VERSION_ENTRY> ParseEntries(const json &manifest){
 std::expected<std::reference_wrapper<const std::vector<VERSION_ENTRY>>,std::string> GetManifest(){
 	if(manifest_loaded) return std::cref(manifest_entries);
 	const std::vector<std::string> urls={"https://launchermeta.mojang.com/mc/game/version_manifest_v2.json","https://bmclapi2.bangbang93.com/mc/game/version_manifest_v2.json","https://launchermeta.mojang.com/mc/game/version_manifest.json","https://bmclapi2.bangbang93.com/mc/game/version_manifest.json"};
-	std::string last_err=unknown_fail[lang];
+	std::string last_err=unknown_fail;
 	for(const auto &url:urls){
 		for(int attempt=1;attempt<=3;attempt++){
 			auto body=HttpGet(url);
 			if(!body||body->empty()){
-				last_err=request_fail[lang]+url;
+				last_err=request_fail+url;
 				if(attempt<3) Sleep(500);
 				continue;
 			}
@@ -477,14 +484,14 @@ std::expected<std::reference_wrapper<const std::vector<VERSION_ENTRY>>,std::stri
 				json j=json::parse(*body);
 				auto entries=ParseEntries(j);
 				if(entries.empty()){
-					last_err=unknown_fail[lang];
+					last_err=unknown_fail;
 					break;
 				}
 				manifest_entries=std::move(entries);
 				manifest_loaded=true;
 				return std::cref(manifest_entries);
 			}catch(json::exception &e){
-				last_err=json_fail[lang]+url+" ("+e.what()+")";
+				last_err=json_fail+url+" ("+e.what()+")";
 				if(attempt<3) Sleep(500);
 			}
 		}
@@ -648,7 +655,7 @@ void ShowSnapshots(const std::string &target,const std::vector<VERSION_ENTRY> &a
 		REL_VER tv=ParseRelease(target);
 		if(!tv.ok){Spr(error_par);return;}
 		REL_VER latest=ParseRelease(releases.front().first);
-		if(CmpRelease(tv,latest)<=0){Spr(ver_fail[lang]+target);return;}
+		if(CmpRelease(tv,latest)<=0){Spr(ver_fail+target);return;}
 		//高于最新:最新release之后的全部snapshot
 		lower_time=releases.front().second;
 	}
@@ -759,7 +766,7 @@ bool CheckJavaRuns(const std::string &exe_path,std::string &version){
 	
 	//NUL设备作为stdin,必须可继承,且在CreateProcess之后才能关
 	HANDLE hNul=CreateFileW(L"NUL",GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,&sa,OPEN_EXISTING,0,nullptr);
-	
+
 	si.dwFlags=STARTF_USESTDHANDLES|STARTF_USESHOWWINDOW;
 	si.wShowWindow=SW_HIDE;
 	si.hStdOutput=hWrite;
@@ -1018,10 +1025,10 @@ std::optional<std::string> GetOpt(const std::string &key){
 //设置配置options.json
 std::expected<void,std::string> SetOpt(const std::string &key,const std::string &val){
 	if(!opt_loaded) LoadOptions();
-	if(!opt_writable) return std::unexpected(write_fail[lang]+permission_fail[lang]);
+	if(!opt_writable) return std::unexpected(write_fail+permission_fail);
 	json next=config;
 	next[key]=val;
-	if(!SaveJsonToFile(OPT_FILE,next)) return std::unexpected(options_fail[lang]+permission_fail[lang]);
+	if(!SaveJsonToFile(OPT_FILE,next)) return std::unexpected(options_fail+permission_fail);
 	config=std::move(next);
 	return {};
 }
@@ -1040,19 +1047,19 @@ bool LoadVer(const std::string &ver){
 }
 //写入版本配置
 std::expected<void,std::string> SetVerOpt(const std::string &key,const std::string &val,const std::string &ver){
-	if(!Remain(ver)) return std::unexpected(ver_fail[lang]+ver);
+	if(!Remain(ver)) return std::unexpected(ver_fail+ver);
 	json next=ver_config;
 	next[key]=val;
-	if(!SaveJsonToFile(VerFilePath(ver),next)) return std::unexpected(write_fail[lang]+VerFilePath(ver));
+	if(!SaveJsonToFile(VerFilePath(ver),next)) return std::unexpected(write_fail+VerFilePath(ver));
 	ver_config=std::move(next);
 	return {};
 }
 //删除版本独立配置项
 std::expected<void,std::string> EraseVerOpt(const std::string &key,const std::string &ver){
-	if(!Remain(ver)) return std::unexpected(ver_fail[lang]+ver);
+	if(!Remain(ver)) return std::unexpected(ver_fail+ver);
 	json next=ver_config;
 	next.erase(key);
-	if(!SaveJsonToFile(VerFilePath(ver),next)) return std::unexpected(write_fail[lang]+VerFilePath(ver));
+	if(!SaveJsonToFile(VerFilePath(ver),next)) return std::unexpected(write_fail+VerFilePath(ver));
 	ver_config=std::move(next);
 	return {};
 }
@@ -1281,7 +1288,7 @@ void ExtractNatives(const std::string &zip_path,const std::string &dest){
 	PROCESS_INFORMATION pi{};
 	std::vector<wchar_t> buf(cmd.begin(),cmd.end()); buf.push_back(0);
 	if(!CreateProcessW(nullptr,buf.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi)){
-		Spr(native_unzip_fail[lang]+zip_path);
+		Spr(native_unzip_fail+zip_path);
 		return;
 	}
 	WaitForSingleObject(pi.hProcess,30000);
@@ -1289,7 +1296,7 @@ void ExtractNatives(const std::string &zip_path,const std::string &dest){
 	GetExitCodeProcess(pi.hProcess,&code);
 	CloseHandle(pi.hProcess);
 	CloseHandle(pi.hThread);
-	if(code!=0) Spr(native_unzip_fail[lang]+zip_path);
+	if(code!=0) Spr(native_unzip_fail+zip_path);
 }
 //把version json的arguments.jvm/game数组展开到out
 void CollectArgs(const json &arr,std::vector<std::string> &out,const std::string &ver,const std::string &game_dir,const std::string &assets_root,const std::string &natives,const std::string &cp,const std::string &asset_index){
@@ -1387,25 +1394,25 @@ bool DownloadFile(const std::string &url,const std::string &dest){
 bool DownloadVersion(const std::string &target){
 	//1.从manifest找目标版本
 	auto r=GetManifest();
-	if(!r){Spr(version_manifest_fail[lang]+r.error());return false;}
+	if(!r){Spr(version_manifest_fail+r.error());return false;}
 	const auto &entries=r->get();
 	auto it=std::ranges::find_if(entries,[&](const VERSION_ENTRY &e){return e.id==target;});
-	if(it==entries.end()){Spr(ver_fail[lang]+target);return false;}
-	if(it->url.empty()){Spr(download_url_miss[lang]+target);return false;}
-	Spr(download_start[lang]+target);
+	if(it==entries.end()){Spr(ver_fail+target);return false;}
+	if(it->url.empty()){Spr(download_url_miss+target);return false;}
+	Spr(download_start+target);
 	//2.下载版本json
 	std::string ver_dir=".minecraft/versions/"+target;
 	std::string ver_json=ver_dir+"/"+target+".json";
 	std::error_code ec;
 	fs::create_directories(ver_dir,ec);
-	if(!DownloadFile(RepUrl(it->url),ver_json)){Spr(download_json_fail[lang]);return false;}
+	if(!DownloadFile(RepUrl(it->url),ver_json)){Spr(download_json_fail);return false;}
 	//3.解析版本json
 	json mcv;
 	try{
 		std::ifstream fin(ver_json);
-		if(!fin.is_open()){Spr(launch_json_miss[lang]+ver_json);return false;}
+		if(!fin.is_open()){Spr(launch_json_miss+ver_json);return false;}
 		fin>>mcv;
-	}catch(json::exception&){Spr(launch_json_fail[lang]);return false;}
+	}catch(json::exception&){Spr(launch_json_fail);return false;}
 	//4.收集并下载(客户端jar、assets索引、libraries)
 	int done=0,total=0;
 	std::vector<std::string> failed;
@@ -1470,9 +1477,9 @@ bool DownloadVersion(const std::string &target){
 		}
 	}
 	//5.输出结果
-	Spr(download_ok[lang]+std::to_string(done)+"/"+std::to_string(total));
+	Spr(download_ok+std::to_string(done)+"/"+std::to_string(total));
 	if(!failed.empty()){
-		Spr(download_partial[lang]);
+		Spr(download_partial);
 		for(size_t i=0;i<failed.size()&&i<10;i++) Spr("  "+failed[i]);
 		if(failed.size()>10) Spr("  ...");
 		return false;
@@ -1489,7 +1496,7 @@ void Launch(const std::string &ver){
 	//递归合并inheritsFrom父版本,Forge/OptiFine/整合包必须走这条路径
 	auto opt=LoadVersionJson(ver);
 	if(!opt){
-		Spr(launch_json_miss[lang]+ver_dir+"/"+ver+".json");
+		Spr(launch_json_miss+ver_dir+"/"+ver+".json");
 		return;
 	}
 	json mcv=std::move(*opt);
@@ -1502,7 +1509,7 @@ void Launch(const std::string &ver){
 	//3.选java
 	std::string java_exe=SelectJava(ver);
 	if(java_exe.empty()){
-		Spr(launch_java_pre[lang]+ver+launch_java_mid[lang]+std::to_string(GetRequiredJava(ver))+launch_java_suf[lang]);
+		Spr(launch_java_pre+ver+launch_java_mid+std::to_string(GetRequiredJava(ver))+launch_java_suf);
 		return;
 	}
 	//4.natives目录
@@ -1510,7 +1517,7 @@ void Launch(const std::string &ver){
 	std::error_code ec;
 	fs::create_directories(natives_dir,ec);
 	if(ec){
-		Spr(native_create_fail[lang]+natives_dir);
+		Spr(native_create_fail+natives_dir);
 		return;
 	}
 	//5.拼classpath+解压natives
@@ -1574,7 +1581,7 @@ void Launch(const std::string &ver){
 		}
 	}
 	if(!missing_libs.empty()){
-		Spr(launch_miss_libs_pre[lang]+std::to_string(missing_libs.size())+launch_miss_libs_suf[lang]);
+		Spr(launch_miss_libs_pre+std::to_string(missing_libs.size())+launch_miss_libs_suf);
 		for(size_t i=0;i<missing_libs.size()&&i<5;i++) Spr("  "+missing_libs[i]);
 		if(missing_libs.size()>5) Spr("...");
 	}
@@ -1690,7 +1697,7 @@ void Launch(const std::string &ver){
 	std::vector<wchar_t> buf(wcmd.begin(),wcmd.end()); buf.push_back(0);
 	BOOL ok=CreateProcessW(nullptr,buf.data(),nullptr,nullptr,FALSE,flags,nullptr,wgame_dir.c_str(),&si,&pi);
 	if(!ok){
-		Spr(launch_fail_pre[lang]+std::to_string(GetLastError()));
+		Spr(launch_fail_pre+std::to_string(GetLastError()));
 		return;
 	}
 	//设置优先级
@@ -1705,29 +1712,24 @@ void Launch(const std::string &ver){
 	CloseHandle(pi.hThread);
 	Spr(launch_ok);
 }
-std::string StCvt(std::string s){
-	std::ranges::transform(s,s.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
-	return s;
-}
+std::string StCvt(const std::string &s){return pystring::lower(s);}
 //主命令编号,加命令时这里和下面的switch要同步改
-using CmdMap=std::map<std::string_view,short>;
-const CmdMap MAIN_CMD={{"help",-1},{"q",-2},{"show",-3},{"dir",-4},{"set",1},{"java",2},{"game",3},{"github",32767},{"uninst",-32768},{"uninstall",-32768}};
+const std::map<std::string_view,short> MAIN_CMD={{"help",-1},{"q",-2},{"show",-3},{"dir",-4},{"set",1},{"java",2},{"game",3},{"github",32767},{"uninst",-32768},{"uninstall",-32768}};
 short StMain(const std::string &s){
-	std::string t=StCvt(s);
-	auto it=MAIN_CMD.find(t);
+	auto it=MAIN_CMD.find(s);
 	return it==MAIN_CMD.end()?0:it->second;
 }
 void SetPr(const std::string &key,const std::string &ver){
 	auto val=GetEffOpt(key,ver);
 	if(val) Spr(key+" = "+*val);
-	else Spr(key+": "+unknown_set[lang]);
+	else Spr(key+": "+unknown_set);
 	return;
 }
 //set界面编号
 short StSet(const std::string &s){
-	short tmp=StMain(s);
-	if(tmp<=0) return tmp;
 	std::string t=StCvt(s);
+	short tmp=StMain(t);
+	if(tmp<=0) return tmp;
 	if(t=="verdiv") return 1;
 	if(t=="thread") return 2;
 	if(t=="winsz") return 3;
@@ -1750,9 +1752,9 @@ short StVer(const std::string &s){
 }
 //Java管理编号
 short StJava(const std::string &s){
-	short tmp=StMain(s);
-	if(tmp<=0) return tmp;
 	std::string t=StCvt(s);
+	short tmp=StMain(t);
+	if(tmp<=0) return tmp;
 	if(t=="srch") return 1;
 	if(t=="rm") return 2;
 	if(t=="add") return 3;
@@ -1763,7 +1765,7 @@ short StJava(const std::string &s){
 void SetSave(const std::string &key,const std::string &val,const std::string &ver){
 	auto r=Remain(ver)?SetVerOpt(key,val,ver):SetOpt(key,val);
 	if(r) Spr(save_ok);
-	else Spr(save_fail[lang]+r.error());
+	else Spr(save_fail+r.error());
 }
 //进入子界面
 void Submode(const std::string &run,const std::vector<std::string> &args,std::function<bool(const std::vector<std::string>&)> handler){
@@ -1797,14 +1799,14 @@ bool DoSet(const std::vector<std::string> &args,const std::string &ver){
 		else{
 			auto r=EraseVerOpt(StCvt(args[0]),ver);
 			if(r) Spr(save_ok);
-			else Spr(save_fail[lang]+r.error());
+			else Spr(save_fail+r.error());
 		}
 		return false;
 	}
 	bool will_exit=false;
 	std::string key="",val="";
 	switch(cmd){
-		default:Spr(args[0]+": "+unknown_set[lang]);break;
+		default:Spr(args[0]+": "+unknown_set);break;
 		case -1:Spr(help_1);break;//help
 		case -2:{//q
 			Spr((ver==""?back_main:back_game));
@@ -1881,7 +1883,7 @@ bool DoSet(const std::vector<std::string> &args,const std::string &ver){
 				const std::string *report=nullptr;
 				if(args[1].size()==1){//单字母
 					switch(args[1][0]){
-						default:report=error_par;break;
+						default:report=&error_par;break;
 						case 'm':val="m";break;
 						case 'M':val="M";break;
 						case 'F':case 'f':val="F";break;
@@ -1891,13 +1893,13 @@ bool DoSet(const std::vector<std::string> &args,const std::string &ver){
 				else{//数字x数字
 					//检查是否合法
 					int locatex=-1,strsize=int(args[1].size()),locate1=-1,locate2=-1;
-					if(strsize>11) report=error_par;
+					if(strsize>11) report=&error_par;
 					else{
 						for(int i=0;i<strsize;i++){//确保只有数字和x
 							char tmp=args[1][i];
 							if(tmp=='x'||tmp=='X'){
 								if(locatex!=-1){
-									report=too_many_x;
+									report=&too_many_x;
 									break;
 								}
 								else locatex=i;
@@ -1909,28 +1911,28 @@ bool DoSet(const std::vector<std::string> &args,const std::string &ver){
 								else if(locate2==-1) locate2=i;
 							}
 							else{
-								report=error_par;
+								report=&error_par;
 								break;
 							}
 						}
 					}
-					if(!report&&(locatex==-1||locate1==-1||locate2==-1)) report=error_par;
-					else if(!report&&(args[1][locate1]=='0'||args[1][locate2]=='0')) report=leading_zero;
+					if(!report&&(locatex==-1||locate1==-1||locate2==-1)) report=&error_par;
+					else if(!report&&(args[1][locate1]=='0'||args[1][locate2]=='0')) report=&leading_zero;
 					else if(!report){//拆分
 						int winx=0,winy=0,scrx=GetSystemMetrics(SM_CXSCREEN),scry=GetSystemMetrics(SM_CYSCREEN);
 						auto res1=std::from_chars(args[1].data()+locate1,args[1].data()+locatex,winx);
 						auto res2=std::from_chars(args[1].data()+locate2,args[1].data()+strsize,winy);
-						if(res1.ec!=std::errc()||res2.ec!=std::errc()) report=error_par;
-						else if(winx>32767||winy>32767) report=too_large_num;
+						if(res1.ec!=std::errc()||res2.ec!=std::errc()) report=&error_par;
+						else if(winx>32767||winy>32767) report=&too_large_num;
 						else{
-							if(winx>scrx||winy>scry) report=out_of_scr;
+							if(winx>scrx||winy>scry) report=&out_of_scr;
 							val=args[1];//警告但保存
 							val[locatex]='x';
 						}
 					}
 				}
-				if(report) Spr(report);
-				if(report==nullptr||report==out_of_scr) key="winsz";//警告但保存了val也会传入设置
+				if(report) Spr(*report);
+				if(report==nullptr||report==&out_of_scr) key="winsz";//警告但保存了val也会传入设置
 			}
 			else Spr(too_many_par);
 			break;
@@ -1971,9 +1973,8 @@ bool DoSet(const std::vector<std::string> &args,const std::string &ver){
 		}
 		case 6:{//memmgr
 			if(args.size()==2){
-				std::string tmp=args[1];
+				std::string tmp=StCvt(args[1]);
 				if(tmp.empty()){Spr(error_par);break;}
-				for(char &c:tmp) c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 				if(tmp=="a"||tmp=="auto"){
 					key="memmgr";
 					val="auto";
@@ -2015,7 +2016,7 @@ bool DoVer(const std::string &ver,const std::vector<std::string> &args){
 	if(args.empty()) return false;
 	bool will_exit=false;
 	switch(StVer(args[0])){
-		default:Spr(args[0]+": "+unknown_ver[lang]);break;
+		default:Spr(args[0]+": "+unknown_ver);break;
 		case -1:Spr(help_ver);break;
 		case -2:case -3:case -4:case 1:case 2:case 3:case 4:case 5:case 6:case 7:case 8:will_exit=DoSet(args,ver);break;
 		case 11:{//del
@@ -2023,7 +2024,7 @@ bool DoVer(const std::string &ver,const std::vector<std::string> &args){
 				Spr(too_many_par);
 				break;
 			}
-			Spr(del_con[lang]+_games[lang]+ver+del_firm[lang]);
+			Spr(del_con+_games+ver+del_firm);
 			std::string ans;
 			if(!Ipt(ans,"")){
 				Spr(byebye);
@@ -2033,12 +2034,12 @@ bool DoVer(const std::string &ver,const std::vector<std::string> &args){
 				std::error_code ec;
 				fs::remove_all(".minecraft/versions/"+ver,ec);
 				if(ec){
-					Spr(save_fail[lang]+std::to_string(ec.value()));
+					Spr(save_fail+std::to_string(ec.value()));
 					break;
 				}
 				fs::remove(GAME_DIR+"/"+ver+".json",ec);
 				games=ScanGames();
-				Spr(_del[lang]+_games[lang]+": "+ver);
+				Spr(_del+_games+": "+ver);
 				will_exit=true;
 			}
 			else Spr(del_cancel);
@@ -2085,7 +2086,7 @@ bool DoVer(const std::string &ver,const std::vector<std::string> &args){
 			if(ok&&!try_rename(old_dir,new_dir)) ok=false;
 			if(!ok){
 				rollback();
-				Spr(save_fail[lang]+new_dir);
+				Spr(save_fail+new_dir);
 				break;
 			}
 			//更新json的id字段(用新路径)
@@ -2159,7 +2160,7 @@ bool DoGame(const std::vector<std::string> &args){
 			Spr(game_empty);
 			return false;
 		}
-		for(size_t i=0;i<games.size();i++) Spr(games[i].name+" ("+_ver[lang]+": "+games[i].ver+')');
+		for(size_t i=0;i<games.size();i++) Spr(games[i].name+" ("+_ver+": "+games[i].ver+')');
 	}
 	else if(t=="help") Spr(help_3);
 	else if(t=="q"){Spr(back_main);will_exit=true;}
@@ -2170,7 +2171,7 @@ bool DoGame(const std::vector<std::string> &args){
 			if(sub=='f') ShowFools();//getf离线
 			else if(sub=='r'||sub=='s'||sub=='a'){
 				auto r=GetManifest();
-				if(!r) Spr(version_manifest_fail[lang]+r.error());
+				if(!r) Spr(version_manifest_fail+r.error());
 				else if(sub=='r') ShowReleases(r->get());
 				else if(sub=='a') ShowAncients(r->get());
 				else{//sub=='s'
@@ -2185,7 +2186,7 @@ bool DoGame(const std::vector<std::string> &args){
 			else DownloadVersion(args[1]);
 		}
 	}
-	else Spr(args[0]+": "+unknown_game[lang]);
+	else Spr(args[0]+": "+unknown_game);
 	return will_exit;
 }
 bool DoJava(const std::vector<std::string> &args){//更正-6~10
@@ -2197,7 +2198,7 @@ bool DoJava(const std::vector<std::string> &args){//更正-6~10
 	auto &list=java_data["list"];
 	bool will_exit=false;
 	switch(StJava(args[0])){
-		default:Spr(args[0]+": "+unknown_java[lang]);break;
+		default:Spr(args[0]+": "+unknown_java);break;
 		case -1:Spr(help_2);break;//help
 		case -2:{
 			Spr(back_main);
@@ -2229,8 +2230,8 @@ bool DoJava(const std::vector<std::string> &args){//更正-6~10
 				else{
 					if(!d) Spr(java_same);
 					else{
-						if(r.added) Spr(_add[lang]+std::to_string(r.added)+_java[lang]);
-						if(r.removed) Spr(_del[lang]+_invalid[lang]+std::to_string(r.removed)+_java[lang]);
+						if(r.added) Spr(_add+std::to_string(r.added)+_java);
+						if(r.removed) Spr(_del+_invalid+std::to_string(r.removed)+_java);
 					}
 				}
 			}
@@ -2243,7 +2244,7 @@ bool DoJava(const std::vector<std::string> &args){//更正-6~10
 				if(!ParseIndex(args[1],idx,(int)list.size())) Spr(error_par);
 				else{
 					std::string p=list[idx].value("path","");
-					Spr(java_rmv_con[lang]+p+del_firm[lang]);
+					Spr(java_rmv_con+p+del_firm);
 					std::string ans;
 					if(!Ipt(ans,"")){
 						Spr(byebye);
@@ -2286,7 +2287,7 @@ bool DoJava(const std::vector<std::string> &args){//更正-6~10
 					added++;
 				}
 				if(added){
-					if(SaveJava()) Spr(_add[lang]+std::to_string(added)+_java[lang]);
+					if(SaveJava()) Spr(_add+std::to_string(added)+_java);
 					else Spr(save_fail);
 				}
 				else Spr(java_invalid);
@@ -2296,8 +2297,7 @@ bool DoJava(const std::vector<std::string> &args){//更正-6~10
 		case 4:{//use
 			if(args.size()!=2) Spr(args.size()<2?missing_par:too_many_par);
 			else{
-				std::string tmp=args[1];
-				for(char &c:tmp) c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+				std::string tmp=StCvt(args[1]);
 				if(tmp=="a"||tmp=="auto"){
 					java_data["use"]="auto";
 					if(SaveJava()) Spr(java_use_auto);
@@ -2326,19 +2326,19 @@ void Uninst(){
 	if(tmp!="Y"&&tmp!="y"){Spr(uninst_cancel);return;}
 	Spr(uninst_deldata);
 	if(!Ipt(tmp,"")){Spr(byebye);exit(0);}
-	fputs((uninst_fake[lang]+" .agcl ...").c_str(),stdout);
+	fputs((uninst_fake+" .agcl ...").c_str(),stdout);
 	fflush(stdout);
 	Sleep(500);
 	Spr("OK");
 	Sleep(300);
 	if(tmp=="y"||tmp=="Y"){
-		fputs((uninst_fake[lang]+" .minecraft ...").c_str(),stdout);
+		fputs((uninst_fake+" .minecraft ...").c_str(),stdout);
 		fflush(stdout);
 		Sleep(1000);
 		Spr("OK");
 	}
 	Sleep(800);
-	if(!Web(RICKROLL)) Spr(uninst_fail[lang]+web_fail[lang]+RICKROLL);
+	if(!Web(RICKROLL)) Spr(uninst_fail+web_fail+RICKROLL);
 	Spr(uninst_trick);
 	return;
 }
@@ -2352,7 +2352,6 @@ int main(){
 	Spr(init_start);
 	if(!Init()) Exit0();
 	Spr(init_ok);
-	SetEnvironmentVariableW(L"SSL_CERT_FILE", L"cacert.pem");//允许https
 	Spr(game_start);
 	games=ScanGames();
 	if(games.empty()) Spr(game_empty);
@@ -2365,8 +2364,8 @@ int main(){
 	else{
 		Spr(java_ok);
 		unsigned short more=jr.added,less=jr.removed;
-		if(less) Spr(_clean[lang]+std::to_string(less)+_java[lang]+" ("+_invalid[lang]+')');
-		if(more) Spr(_new[lang]+std::to_string(more)+_java[lang]);
+		if(less) Spr(_clean+std::to_string(less)+_java+" ("+_invalid+')');
+		if(more) Spr(_new+std::to_string(more)+_java);
 		if(less+more==0) Spr(java_same);
 		if(more+less&&!SaveJava()) Spr(save_fail);
 	}
@@ -2388,7 +2387,7 @@ int main(){
 		if(in.empty()) continue;
 		
 		switch(StMain(in[0])){
-			default:Spr(in[0]+": "+unknown_cmd[lang]);break;
+			default:Spr(in[0]+": "+unknown_cmd);break;
 			case -1:Spr(help_0);break;
 			case -2:{Spr(byebye);return 0;}
 			case -3:{Spr(main_show);break;}
@@ -2396,7 +2395,7 @@ int main(){
 			case 1:Submode("set",in,[](const std::vector<std::string> &a){return DoSet(a,"");});break;
 			case 2:Submode("java",in,[](const std::vector<std::string> &a){return DoJava(a);});break;
 			case 3:Submode("game",in,[](const std::vector<std::string> &a){return DoGame(a);});break;
-			case 32767:if(!Web(GITHUB)){Spr(web_fail[lang]+GITHUB);}break;
+			case 32767:if(!Web(GITHUB)){Spr(web_fail+GITHUB);}break;
 			case -32768:Uninst();break;
 		}
 	}
