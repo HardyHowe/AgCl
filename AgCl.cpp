@@ -385,38 +385,38 @@ struct REL_VER{
 };
 static REL_VER ParseRelease(const std::string &s){
 	REL_VER r;
-	size_t i=0;
-	long long v;
 	if(s.empty()||!std::isdigit(static_cast<unsigned char>(s[0]))) return r;
-	if(!ParseUint(s,i,v)) return r;//第一段必须能解析
+	std::vector<std::string> parts;
+	pystring::split(s,parts,".");//按'.'拆数字
+	auto TakeNum=[](const std::string &t,long long &n,std::string &s)->bool{
+		size_t i=0;
+		if(!ParseUint(t,i,n)) return false;
+		s=t.substr(i);
+		return true;
+	};
+	long long v=0;
+	std::string suffix;
+	if(!TakeNum(parts[0],v,suffix)) return r;
+	if(!suffix.empty()&&(suffix[0]=='w'||suffix[0]=='W')) return r;
 	r.num[0]=v;
-	if(i<s.size()&&(s[i]=='w'||s[i]=='W')) return r;//快照格式
-	if(i<s.size()&&s[i]=='.') i++;//一个点
-	else{
+	if(parts.size()==1){
 		r.ok=true;
-		return r;
-	}//主版本无后缀
-	if(ParseUint(s,i,v)){
-		r.num[1]=v;
-		if(i<s.size()&&s[i]=='.') i++;
+		return r;//主版本
 	}
-	if(ParseUint(s,i,v)) r.num[2]=v;
-	//后缀-pre1/-rc1/pre1/rc1
-	if(i<s.size()){
-		std::string t=s.substr(i);
-		if(!t.empty()&&t[0]=='-') t=t.substr(1);
-		if(t.starts_with("pre")){
-			r.stage=2;
-			t=t.substr(3);
-		}
-		else if(t.starts_with("rc")){
-			r.stage=1;
-			t=t.substr(2);
-		}
+	for(size_t k=1;k<parts.size()&&k<=2;k++){
+		long long vk=0; std::string sf;
+		if(!TakeNum(parts[k],vk,sf)) break;
+		r.num[k]=vk;
+		if(!sf.empty()){ suffix=sf; break; }
+	}
+	if(!suffix.empty()){
+		std::string t=suffix;
+		if(t[0]=='-') t=t.substr(1);
+		if(t.starts_with("pre")){ r.stage=2; t=t.substr(3); }
+		else if(t.starts_with("rc")){ r.stage=1; t=t.substr(2); }
 		if(!t.empty()){
-			size_t j=0;
-			long long n;
-			if(ParseUint(t,j,n)) r.stageNum=n;
+			size_t j=0; long long n;
+			if(ParseUint(t,j,n)&&j==t.size()) r.stageNum=n;
 		}
 	}
 	r.ok=true;
@@ -1897,8 +1897,8 @@ bool DoSet(const std::vector<std::string> &args,const std::string &ver){
 					if(tmp=='m') tmp='M';
 					if(tmp=='g') tmp='G';
 					int lim=(tmp=='G')?32:32767;
-					std::string output=args[1];
-					output[strsize-1]=tmp;
+					val=args[1];
+					val[strsize-1]=tmp;
 					bool validpar=true;
 					long long num=args[1][0]-'0';
 					if(num<0||num>9){
@@ -1924,7 +1924,7 @@ bool DoSet(const std::vector<std::string> &args,const std::string &ver){
 							}
 						}
 					}
-					if(validpar) key="memuse";val=output;
+					if(validpar) key="memuse";
 				}
 				else Spr(error_par);
 			}
