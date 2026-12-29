@@ -1,5 +1,16 @@
 //AgCl - A great Craft launcher | (」・ω・)」うー！
-//Use ISO C++23
+//ISO C++23
+//缩进风格:Tab缩进,紧凑型,尽量不加空格(if,while后面无大括号会加),尽量用半角符号
+/*换行风格:
+	单条语句尽量一行,比如if(t==0) break;和catch(std::exception){return 0;}
+	两条语句看情况,需要加大括号的换行,不需要加的不换行
+		比如case 1:printf(".");break;
+		再比如catch(std::exception){
+			printf("!");
+			return 0;
+		}
+	多条语句一定大括号+换行
+*/
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #define _WIN32_WINNT 0x0600
@@ -21,6 +32,7 @@ typedef IID *REFIID;
 #include<iostream>
 #include<fstream>
 #include<string>
+constexpr size_t NPOS=std::string::npos;
 #include<vector>
 #include<cctype>
 #include<cstdio>
@@ -60,23 +72,6 @@ using json=nlohmann::json;
 #pragma GCC diagnostic ignored "-Wmisleading-indentation"
 #include<zip_file.hpp>
 #pragma GCC diagnostic pop
-//写入CA
-inline void EnsureCaFile(){
-	static bool done=false;
-	if(done) return;
-	else{
-		std::ifstream f("cacert.pem",std::ios::binary);
-		if(f.good()){
-			done=true;
-			return;
-		}
-	}
-	std::ofstream out("cacert.pem",std::ios::binary);
-	if(!out) return;
-	out.write(reinterpret_cast<const char*>(cacert_pem),(std::streamsize)cacert_pem_len);
-	if(out) done=true;
-	return;
-}
 //解析URL成scheme/host/port/path, httplib::Client需要分开传
 struct URL_PARTS{
 	std::string scheme,host,path;
@@ -86,16 +81,16 @@ URL_PARTS ParseUrl(const std::string &url){
 	URL_PARTS r{"http","","/",80};
 	size_t p=url.find("://");
 	size_t idx=0;
-	if(p!=std::string::npos){
+	if(p!=NPOS){
 		r.scheme=url.substr(0,p);
 		idx=p+3;
 	}
 	if(r.scheme=="https") r.port=443;
 	size_t slash=url.find('/',idx);
-	std::string host_port=(slash==std::string::npos)?url.substr(idx):url.substr(idx,slash-idx);
-	r.path=(slash==std::string::npos)?"/":url.substr(slash);
+	std::string host_port=(slash==NPOS)?url.substr(idx):url.substr(idx,slash-idx);
+	r.path=(slash==NPOS)?"/":url.substr(slash);
 	size_t colon=host_port.find(':');
-	if(colon!=std::string::npos){
+	if(colon!=NPOS){
 		r.host=host_port.substr(0,colon);
 		try{r.port=std::stoi(host_port.substr(colon+1));}catch(...){}
 	}
@@ -108,8 +103,7 @@ std::optional<std::string> HttpGet(const std::string &url){
 	std::string base=u.scheme+"://"+u.host+":"+std::to_string(u.port);
 	httplib::Client cli(base);
 	cli.set_follow_location(true);//跟随BMCLAPI的302
-	EnsureCaFile();
-	cli.set_ca_cert_path("cacert.pem");
+	cli.load_ca_cert_store(reinterpret_cast<const char*>(cacert_pem),cacert_pem_len);
 	cli.set_connection_timeout(10,0);
 	cli.set_read_timeout(30,0);
 	auto res=cli.Get(u.path);
@@ -151,11 +145,11 @@ std::vector<std::string> SplitBySpace(const std::string &s){
 }
 //通配*匹配任意字符序列,?匹配单字符
 bool WildcardMatch(const std::string &pattern,const std::string &str){
-	size_t p=0,s=0,star_p=std::string::npos,star_s=0;
+	size_t p=0,s=0,star_p=NPOS,star_s=0;
 	while(s<str.size()){
 		if(p<pattern.size()&&(pattern[p]=='?'||pattern[p]==str[s])){p++;s++;}
 		else if(p<pattern.size()&&pattern[p]=='*'){star_p=p++;star_s=s;}
-		else if(star_p!=std::string::npos){p=star_p+1;s=++star_s;}
+		else if(star_p!=NPOS){p=star_p+1;s=++star_s;}
 		else return false;
 	}
 	while(p<pattern.size()&&pattern[p]=='*') p++;
@@ -568,7 +562,7 @@ SNAP_PARSED ParseSnap(const std::string &id){
 	//1.rc/pre/new_snap
 	auto find_and_extract=[&](const std::string &key,int kind)->bool{
 		size_t p=id.find(key);
-		if(p==std::string::npos) return false;
+		if(p==NPOS) return false;
 		size_t np=p+key.size();
 		while(np<id.size()&&id[np]=='-') np++;//兼容-rc1和-rc-1
 		int num=0;
@@ -741,7 +735,7 @@ std::vector<GAME> ScanGames(){
 //解析"java version\"1.8.0_381\""或"openjdk version\"17.0.8\"",返回主版本号(8/11/17/21),失败返回0
 int ParseJavaVersionOutput(const std::string &out){
 	size_t p=out.find("version \"");
-	if(p==std::string::npos) return -1;
+	if(p==NPOS) return -1;
 	p+=9;//跳过"version\""
 	std::string v;
 	while(p<out.size()&&out[p]!='"'&&out[p]!='.') v+=out[p++];
@@ -839,7 +833,7 @@ bool SyncJava(SYNC_RESULT &res,bool quick=false){
 	for(const auto &exe:candidates){
 		//SyncJava 里
 		std::string ver;
-		if(std::ranges::contains(list,exe,[](const json &item){return item.value("path","");})) continue;
+		if(std::ranges::contains(list,exe,[](const json &item){return item.is_object()?item.value("path",""):std::string();})) continue;
 		if(CheckJavaRuns(exe,ver)){//新条目必须完整检测一次
 			json entry=json::object();
 			entry["path"]=exe;
@@ -877,20 +871,30 @@ std::optional<json> LoadVersionJson(const std::string &ver,int depth=0){
 			//取group:artifact作为键;native条目要带上classifier,避免和主jar误合并
 			std::string key=name;
 			size_t p1=name.find(':');
-			size_t p2=(p1!=std::string::npos)?name.find(':',p1+1):std::string::npos;
-			if(p2!=std::string::npos) key=name.substr(0,p2);
+			size_t p2=(p1!=NPOS)?name.find(':',p1+1):NPOS;
+			size_t p3=(p2!=NPOS)?name.find(':',p2+1):NPOS;
+			if(p2!=NPOS) key=name.substr(0,p2);
 			if(lib.contains("natives")&&lib["natives"].is_object()){
 				std::string cls=lib["natives"].value("windows","");
 				if(!cls.empty()) key+="|"+cls;
 			}
+			else if(p3!=NPOS){
+				std::string cls=name.substr(p3+1);
+				if(cls.starts_with("natives-")) key+="|"+cls;
+			}
 			auto it=std::ranges::find_if(arr,[&](const json &x){
 				std::string xn=x.value("name","");
 				size_t x1=xn.find(':');
-				size_t x2=(x1!=std::string::npos)?xn.find(':',x1+1):std::string::npos;
-				std::string xk=(x2!=std::string::npos)?xn.substr(0,x2):xn;
+				size_t x2=(x1!=NPOS)?xn.find(':',x1+1):NPOS;
+				size_t x3=(x2!=NPOS)?xn.find(':',x2+1):NPOS;
+				std::string xk=(x2!=NPOS)?xn.substr(0,x2):xn;
 				if(x.contains("natives")&&x["natives"].is_object()){
 					std::string cls=x["natives"].value("windows","");
 					if(!cls.empty()) xk+="|"+cls;
+				}
+				else if(x3!=NPOS){
+					std::string cls=xn.substr(x3+1);
+					if(cls.starts_with("natives-")) xk+="|"+cls;
 				}
 				return xk==key;
 			});
@@ -941,9 +945,9 @@ std::string SelectJava(const std::string &ver){
 	int require=GetRequiredJava(ver);
 	std::string best;
 	int best_ver=999;
-	for(auto &item:java_data["list"]){
-		std::string p=item.value("path","");
-		std::string v=item.value("version","");
+	for(auto &list:java_data["list"]){
+		std::string p=list.is_object()?list.value("path",""):"";
+		std::string v=list.is_object()?list.value("version",""):"";
 		if(p.empty()||v.empty()) continue;
 		int major=0;
 		for(char c:v) major=major*10+(c-'0');
@@ -1177,12 +1181,12 @@ std::vector<std::string> MergeJvmArgs(const std::string &custom,const std::strin
 std::string LibPath(const std::string &name){
 	std::string group,artifact,version,classifier;
 	size_t p1=name.find(':');
-	size_t p2=(p1!=std::string::npos)?name.find(':',p1+1):std::string::npos;
-	size_t p3=(p2!=std::string::npos)?name.find(':',p2+1):std::string::npos;
-	if(p1==std::string::npos||p2==std::string::npos) return "";
+	size_t p2=(p1!=NPOS)?name.find(':',p1+1):NPOS;
+	size_t p3=(p2!=NPOS)?name.find(':',p2+1):NPOS;
+	if(p1==NPOS||p2==NPOS) return "";
 	group=name.substr(0,p1);
 	artifact=name.substr(p1+1,p2-p1-1);
-	if(p3==std::string::npos) version=name.substr(p2+1);
+	if(p3==NPOS) version=name.substr(p2+1);
 	else{ version=name.substr(p2+1,p3-p2-1); classifier=name.substr(p3+1); }
 	std::string gpath=group;
 	for(char &c:gpath) if(c=='.') c='/';
@@ -1212,7 +1216,7 @@ std::string ReplaceVars(const std::string &s,const std::string &ver,const std::s
 	std::string r=s;
 	auto rep=[&](const std::string &k,const std::string &v){
 		size_t p=0;
-		while((p=r.find(k,p))!=std::string::npos){
+		while((p=r.find(k,p))!=NPOS){
 			r.replace(p,k.size(),v);
 			p+=v.size();
 		}
@@ -1236,20 +1240,11 @@ std::string ReplaceVars(const std::string &s,const std::string &ver,const std::s
 	rep("${game_assets}",assets_root);
 	return r;
 }
-//解压zip到目录(仅dll,用于natives)
-std::string PsQuote(const std::string &s){
-	std::string r="'";
-	for(char c:s){if(c=='\'') r+="''"; else r+=c;}
-	return r+"'";
-}
 void ExtractNatives(const std::string &zip_path,const std::string &dest){
-	std::string cmd="Expand-Archive -LiteralPath "+PsQuote(zip_path)+" -DestinationPath "+PsQuote(dest)+" -Force";
 	try{
-		nes::process proc{"powershell",std::vector<std::string>{"-NoProfile","-Command",cmd}};
-		proc.join();
-		if(proc.return_code()!=0) Spr(native_unzip_fail+zip_path);
+		miniz_cpp::zip_file archive(zip_path);
+		archive.extractall(dest);
 	}catch(const std::exception&){Spr(native_unzip_fail+zip_path);}
-	return;
 }
 //把version json的arguments.jvm/game数组展开到out
 void CollectArgs(const json &arr,std::vector<std::string> &out,const std::string &ver,const std::string &game_dir,const std::string &assets_root,const std::string &natives,const std::string &cp,const std::string &asset_index){
@@ -1399,7 +1394,7 @@ bool DownloadVersion(const std::string &target){
 				std::string classifier=lib["natives"].value("windows","");
 				if(classifier.empty()) continue;
 				size_t pa=classifier.find("${arch}");
-				if(pa!=std::string::npos) classifier.replace(pa,7,"64");
+				if(pa!=NPOS) classifier.replace(pa,7,"64");
 				std::string path,url;
 				if(lib.contains("downloads")&&lib["downloads"].is_object()&&lib["downloads"].contains("classifiers")){
 					auto &cls=lib["downloads"]["classifiers"];
@@ -1500,13 +1495,13 @@ void Launch(const std::string &ver){
 			old_style=true;
 			native_classifier=lib["natives"].value("windows","");
 			size_t pa=native_classifier.find("${arch}");
-			if(pa!=std::string::npos) native_classifier.replace(pa,7,"64");
+			if(pa!=NPOS) native_classifier.replace(pa,7,"64");
 		}
 		else{
 			size_t p1=name.find(':');
-			size_t p2=(p1!=std::string::npos)?name.find(':',p1+1):std::string::npos;
-			size_t p3=(p2!=std::string::npos)?name.find(':',p2+1):std::string::npos;
-			if(p3!=std::string::npos){
+			size_t p2=(p1!=NPOS)?name.find(':',p1+1):NPOS;
+			size_t p3=(p2!=NPOS)?name.find(':',p2+1):NPOS;
+			if(p3!=NPOS){
 				std::string cls=name.substr(p3+1);
 				if(cls.starts_with("natives-")){
 					is_native=true;
@@ -1554,7 +1549,7 @@ void Launch(const std::string &ver){
 	if(memuse=="auto"||memuse.empty()) memuse=ResolveMemuseAuto();
 	if(memmgr=="auto"||memmgr.empty()){
 		std::string jver;
-		auto it=std::ranges::find_if(java_data["list"],[&](const json &item){return item.value("path","")==java_exe;});
+		auto it=std::ranges::find_if(java_data["list"],[&](const json &item){return item.is_object()&&item.value("path","")==java_exe;});
 		if(it!=java_data["list"].end()) jver=it->value("version","");
 		memmgr=ResolveMemmgrAuto(memuse,jver);
 	}
@@ -1621,7 +1616,6 @@ void Launch(const std::string &ver){
 	cmd.push_back(main_class);
 	for(auto &s:game) if(!s.empty()) cmd.push_back(s);
 	//10.CreateProcessW
-	// Launch 里拼 cmd 之后
 	std::wstring wcmd;
 	for(size_t i=0;i<cmd.size();i++){
 		if(i) wcmd+=L' ';
@@ -1634,7 +1628,7 @@ void Launch(const std::string &ver){
 		//注意:argfile里每个参数单独一行,不需要引号,带空格的参数用引号包
 		for(size_t i=1;i<cmd.size();i++){
 			std::string a=cmd[i];
-			if(a.find(' ')!=std::string::npos||a.find('\t')!=std::string::npos) a="\""+a+"\"";
+			if(a.find(' ')!=NPOS||a.find('\t')!=NPOS) a="\""+a+"\"";
 			fout<<a<<"\n";
 		}
 		fout.close();
@@ -1907,17 +1901,30 @@ bool DoSet(const std::vector<std::string> &args,const std::string &ver){
 					output[strsize-1]=tmp;
 					bool validpar=true;
 					long long num=args[1][0]-'0';
-					if(num<0||num>9){Spr(error_par);validpar=false;}
-					else if(num==0){Spr(leading_zero);validpar=false;}
-					if(validpar) for(int i=1;i<strsize-1;i++){
-						if(!isdigit(static_cast<unsigned char>(args[1][i]))){validpar=false;break;}
-						num=num*10+(args[1][i]-'0');
-						if(num>lim){validpar=false;break;}
+					if(num<0||num>9){
+						Spr(error_par);
+						validpar=false;
+					}
+					else if(num==0){
+						Spr(leading_zero);
+						validpar=false;
 					}
 					if(validpar){
-						if(num>lim){validpar=false;Spr(too_large_num);}
-						else{key="memuse";val=output;}
+						for(int i=1;i<strsize-1;i++){
+							if(!isdigit(static_cast<unsigned char>(args[1][i]))){
+								Spr(error_par);
+								validpar=false;
+								break;
+							}
+							num=num*10+(args[1][i]-'0');
+							if(num>lim){
+								Spr(too_large_num);
+								validpar=false;
+								break;
+							}
+						}
 					}
+					if(validpar) key="memuse";val=output;
 				}
 				else Spr(error_par);
 			}
@@ -1927,7 +1934,10 @@ bool DoSet(const std::vector<std::string> &args,const std::string &ver){
 		case 6:{//memmgr
 			if(args.size()==2){
 				std::string tmp=StCvt(args[1]);
-				if(tmp.empty()){Spr(error_par);break;}
+				if(tmp.empty()){
+					Spr(error_par);
+					break;
+				}
 				if(tmp=="a"||tmp=="auto"){
 					key="memmgr";
 					val="auto";
@@ -2005,7 +2015,7 @@ bool DoVer(const std::string &ver,const std::vector<std::string> &args){
 			}
 			std::string oldname=ver;
 			std::string newname=args[1];
-			if(newname.empty()||newname.find('/')!=std::string::npos||newname.find('\\')!=std::string::npos){
+			if(newname.empty()||newname.find('/')!=NPOS||newname.find('\\')!=NPOS){
 				Spr(error_par);
 				break;
 			}
@@ -2027,18 +2037,15 @@ bool DoVer(const std::string &ver,const std::vector<std::string> &args){
 				done.emplace_back(from,to);
 				return true;
 			};
-			auto rollback=[&](){
-				for(auto it=done.rbegin();it!=done.rend();++it){
-					std::error_code e;
-					fs::rename(it->second,it->first,e);
-				}
-			};
 			bool ok=true;
 			if(ok&&has_jar&&!try_rename(old_dir+"/"+oldname+".jar",old_dir+"/"+newname+".jar")) ok=false;
 			if(ok&&has_json&&!try_rename(old_dir+"/"+oldname+".json",old_dir+"/"+newname+".json")) ok=false;
 			if(ok&&!try_rename(old_dir,new_dir)) ok=false;
 			if(!ok){
-				rollback();
+				for(auto it=done.rbegin();it!=done.rend();++it){
+					std::error_code e;
+					fs::rename(it->second,it->first,e);
+				}
 				Spr(save_fail+new_dir);
 				break;
 			}
@@ -2051,6 +2058,7 @@ bool DoVer(const std::string &ver,const std::vector<std::string> &args){
 					fin>>j;
 					fin.close();
 					j["id"]=newname;
+					if(j.contains("jar")&&j["jar"].is_string()&&j["jar"].get<std::string>()==oldname) j["jar"]=newname;
 					std::ofstream fout(jpath);
 					fout<<j.dump(4);
 				}
@@ -2076,7 +2084,7 @@ bool DoGame(const std::vector<std::string> &args){
 		std::string pattern=args[0].substr(1);
 		const std::string ILLEGAL="\\/<>:\"|";
 		if(pattern.contains('*')||pattern.contains('?')){
-			if(pattern.find_first_of(ILLEGAL)!=std::string::npos){Spr(error_name);return false;}
+			if(pattern.find_first_of(ILLEGAL)!=NPOS){Spr(error_name);return false;}
 			//刷新,避免用户手动拖入新版本后匹配不到
 			games=ScanGames();
 			//匹配版本
@@ -2097,7 +2105,7 @@ bool DoGame(const std::vector<std::string> &args){
 		}
 		else{
 			std::string ver;
-			if(args[0].find_first_of(ILLEGAL,1)!=std::string::npos) ver="";
+			if(args[0].find_first_of(ILLEGAL,1)!=NPOS) ver="";
 			else ver=args[0].substr(1);
 			if(!Remain(ver)||ver[0]=='.') Spr(error_name);
 			else{
@@ -2163,8 +2171,8 @@ bool DoJava(const std::vector<std::string> &args){//更正-6~10
 			else{
 				std::string use=java_data.value("use","auto");
 				for(size_t i=0;i<list.size();i++){
-					std::string p=list[i].value("path","");
-					std::string v=list[i].value("version","");
+					std::string p=list[i].is_object()?list[i].value("path",""):"";
+					std::string v=list[i].is_object()?list[i].value("version",""):"";
 					Spr(std::to_string(i)+": Java "+(v.empty()?"?":v)+((use==p)?" [#] ":" ")+p);
 				}
 			}
@@ -2196,7 +2204,7 @@ bool DoJava(const std::vector<std::string> &args){//更正-6~10
 				int idx=-1;
 				if(!ParseIndex(args[1],idx,(int)list.size())) Spr(error_par);
 				else{
-					std::string p=list[idx].value("path","");
+					std::string p=list[idx].is_object()?list[idx].value("path",""):"";
 					Spr(java_rmv_con+p+del_firm);
 					std::string ans;
 					if(!Ipt(ans,"")){
@@ -2231,7 +2239,7 @@ bool DoJava(const std::vector<std::string> &args){//更正-6~10
 					}
 					std::string ver;
 					if(!CheckJavaRuns(p,ver)) continue;//不是有效java,跳过
-					if(std::ranges::contains(list,p,[](const json &item){return item.value("path","");})) continue;
+					if(std::ranges::contains(list,p,[](const json &item){return item.is_object()?item.value("path",""):std::string();})) continue;
 					json entry=json::object();
 					entry["path"]=p;
 					entry["version"]=ver;
@@ -2260,7 +2268,7 @@ bool DoJava(const std::vector<std::string> &args){//更正-6~10
 					int idx=-1;
 					if(!ParseIndex(args[1],idx,(int)list.size())) Spr(error_par);
 					else{
-						java_data["use"]=list[idx].value("path","");
+						java_data["use"]=list[idx].is_object()?list[idx].value("path",""):"";
 						if(SaveJava()) Spr(java_use_ok);
 						else Spr(save_fail);
 					}
@@ -2275,10 +2283,19 @@ bool DoJava(const std::vector<std::string> &args){//更正-6~10
 void Uninst(){
 	Spr(uninst_confirm);
 	std::string tmp;
-	if(!Ipt(tmp,"")){Spr(byebye);exit(0);}
-	if(tmp!="Y"&&tmp!="y"){Spr(uninst_cancel);return;}
+	if(!Ipt(tmp,"")){
+		Spr(byebye);
+		exit(0);
+	}
+	if(tmp!="Y"&&tmp!="y"){
+		Spr(uninst_cancel);
+		return;
+	}
 	Spr(uninst_deldata);
-	if(!Ipt(tmp,"")){Spr(byebye);exit(0);}
+	if(!Ipt(tmp,"")){
+		Spr(byebye);
+		exit(0);
+	}
 	fputs((uninst_fake+" .agcl ...").c_str(),stdout);
 	fflush(stdout);
 	Sleep(500);
