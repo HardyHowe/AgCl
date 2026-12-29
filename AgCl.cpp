@@ -1,4 +1,4 @@
-//AgCl - A great Craft launcher
+//AgCl - A great Craft launcher | (」・ω・)」うー！
 //Use ISO C++23
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
@@ -43,22 +43,41 @@ namespace fs=std::filesystem;
 using json=nlohmann::json;
 #include<variable.h>//一堆全局变量
 //Http(s)等
-#ifndef CPPHTTPLIB_OPENSSL_SUPPORT
-#define CPPHTTPLIB_OPENSSL_SUPPORT
-#endif
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#define CPPHTTPLIB_MBEDTLS_SUPPORT
 #include<httplib.h>//httplib v0.22.0
 #include<cacert.pem.h>//CA
-#pragma GCC diagnostic pop
 //pystring
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-variable"
 #define PYSTRING_HEADER_ONLY 1
 #include<pystring/pystring.h>
 #pragma GCC diagnostic pop
-
-//解析URL成 scheme/host/port/path, httplib::Client需要分开传
+//进程管理+通信管道
+#include<nes/process.hpp>
+#include<nes/pipe.hpp>
+//zip解压
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmisleading-indentation"
+#include<zip_file.hpp>
+#pragma GCC diagnostic pop
+//写入CA
+inline void EnsureCaFile(){
+	static bool done=false;
+	if(done) return;
+	else{
+		std::ifstream f("cacert.pem",std::ios::binary);
+		if(f.good()){
+			done=true;
+			return;
+		}
+	}
+	std::ofstream out("cacert.pem",std::ios::binary);
+	if(!out) return;
+	out.write(reinterpret_cast<const char*>(cacert_pem),(std::streamsize)cacert_pem_len);
+	if(out) done=true;
+	return;
+}
+//解析URL成scheme/host/port/path, httplib::Client需要分开传
 struct URL_PARTS{
 	std::string scheme,host,path;
 	int port;
@@ -89,7 +108,8 @@ std::optional<std::string> HttpGet(const std::string &url){
 	std::string base=u.scheme+"://"+u.host+":"+std::to_string(u.port);
 	httplib::Client cli(base);
 	cli.set_follow_location(true);//跟随BMCLAPI的302
-	cli.load_ca_cert_store(reinterpret_cast<const char*>(cacert_pem), cacert_pem_len);
+	EnsureCaFile();
+	cli.set_ca_cert_path("cacert.pem");
 	cli.set_connection_timeout(10,0);
 	cli.set_read_timeout(30,0);
 	auto res=cli.Get(u.path);
@@ -126,9 +146,7 @@ void Spr(const std::string &s){printf("%s\n",s.c_str());}
 //按空格分割字符串成vector
 std::vector<std::string> SplitBySpace(const std::string &s){
 	std::vector<std::string> v;
-	for(auto part:s|std::views::split(' ')){
-		if(!std::ranges::empty(part)) v.emplace_back(part.begin(),part.end());
-	}
+	for(auto part:s|std::views::split(' ')) if(!std::ranges::empty(part)) v.emplace_back(part.begin(),part.end());
 	return v;
 }
 //通配*匹配任意字符序列,?匹配单字符
@@ -745,76 +763,20 @@ int ParseJavaVersionOutput(const std::string &out){
 //检测java程序可用性,可用时通过version返回主版本号(如"8"/"17"/"21")
 bool CheckJavaRuns(const std::string &exe_path,std::string &version){
 	version.clear();
-	if(exe_path.empty()) return false;
-	std::error_code ec;
-	if(!fs::is_regular_file(exe_path,ec)) return false;
-	
-	STARTUPINFOW si;
-	PROCESS_INFORMATION pi;
-	ZeroMemory(&si,sizeof(si));
-	si.cb=sizeof(si);
-	ZeroMemory(&pi,sizeof(pi));
-	
-	//建管道,捕获子进程stdout/stderr
-	SECURITY_ATTRIBUTES sa;
-	sa.nLength=sizeof(sa);
-	sa.lpSecurityDescriptor=nullptr;
-	sa.bInheritHandle=TRUE;
-	HANDLE hRead=nullptr,hWrite=nullptr;
-	if(!CreatePipe(&hRead,&hWrite,&sa,0)) return false;
-	SetHandleInformation(hRead,HANDLE_FLAG_INHERIT,0);
-	
-	//NUL设备作为stdin,必须可继承,且在CreateProcess之后才能关
-	HANDLE hNul=CreateFileW(L"NUL",GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,&sa,OPEN_EXISTING,0,nullptr);
-
-	si.dwFlags=STARTF_USESTDHANDLES|STARTF_USESHOWWINDOW;
-	si.wShowWindow=SW_HIDE;
-	si.hStdOutput=hWrite;
-	si.hStdError=hWrite;
-	si.hStdInput=(hNul!=INVALID_HANDLE_VALUE)?hNul:GetStdHandle(STD_INPUT_HANDLE);
-	
-	DWORD flags=CREATE_NO_WINDOW;
-	std::wstring wpath=Utf8ToWstring(exe_path);
-	std::wstring cmd=L"\""+wpath+L"\" -version";
-	std::vector<wchar_t> buf(cmd.begin(),cmd.end());
-	buf.push_back(L'\0');
-	
-	CloseHandle(hWrite);//父进程关写端,否则ReadFile读不到EOF
-	
-	BOOL created=CreateProcessW(nullptr,buf.data(),nullptr,nullptr,TRUE,flags,nullptr,nullptr,&si,&pi);
-	if(hNul!=INVALID_HANDLE_VALUE) CloseHandle(hNul);//CreateProcess之后关
-	if(!created){
-		CloseHandle(hRead);
-		return false;
-	}
-	
-	//读输出
-	std::string out;
-	char rbuf[512];
-	DWORD rd=0;
-	while(ReadFile(hRead,rbuf,sizeof(rbuf),&rd,nullptr)&&rd>0) out.append(rbuf,rd);
-	CloseHandle(hRead);
-	
-	//等待进程退出,超时强杀
-	DWORD wait=WaitForSingleObject(pi.hProcess,3000);
-	DWORD exit_code=1;
-	bool usable=false;
-	if(wait==WAIT_OBJECT_0){
-		GetExitCodeProcess(pi.hProcess,&exit_code);
-		usable=(exit_code==0);
-	}
-	else if(wait==WAIT_TIMEOUT){
-		TerminateProcess(pi.hProcess,1);
-		WaitForSingleObject(pi.hProcess,1000);
-	}
-	CloseHandle(pi.hProcess);
-	CloseHandle(pi.hThread);
-	
-	if(usable){
-		int major=ParseJavaVersionOutput(out);
-		if(major>0) version=std::to_string(major);
-	}
-	return usable;
+	if(exe_path.empty()||!fs::is_regular_file(exe_path)) return false;
+	try{
+		nes::process proc{exe_path,std::vector<std::string>{"-version"},nes::process_options::grab_stderr};
+		std::stringstream buffer;
+		buffer<<proc.stdout_stream().rdbuf();
+		proc.join();
+		if(proc.return_code()!=0) return false;
+		int major=ParseJavaVersionOutput(buffer.str());
+		if(major>0){
+			version=std::to_string(major);
+			return true;
+		}
+		else return false;
+	}catch(const std::exception&){return false;}
 }
 //加载java列表
 bool LoadJava(){
@@ -1281,22 +1243,13 @@ std::string PsQuote(const std::string &s){
 	return r+"'";
 }
 void ExtractNatives(const std::string &zip_path,const std::string &dest){
-	std::wstring cmd=L"powershell -NoProfile -Command \"Expand-Archive -LiteralPath "+Utf8ToWstring(PsQuote(zip_path))+L" -DestinationPath "+Utf8ToWstring(PsQuote(dest))+L" -Force\"";
-	STARTUPINFOW si{sizeof(si)};
-	si.dwFlags=STARTF_USESHOWWINDOW;
-	si.wShowWindow=SW_HIDE;
-	PROCESS_INFORMATION pi{};
-	std::vector<wchar_t> buf(cmd.begin(),cmd.end()); buf.push_back(0);
-	if(!CreateProcessW(nullptr,buf.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi)){
-		Spr(native_unzip_fail+zip_path);
-		return;
-	}
-	WaitForSingleObject(pi.hProcess,30000);
-	DWORD code=1;
-	GetExitCodeProcess(pi.hProcess,&code);
-	CloseHandle(pi.hProcess);
-	CloseHandle(pi.hThread);
-	if(code!=0) Spr(native_unzip_fail+zip_path);
+	std::string cmd="Expand-Archive -LiteralPath "+PsQuote(zip_path)+" -DestinationPath "+PsQuote(dest)+" -Force";
+	try{
+		nes::process proc{"powershell",std::vector<std::string>{"-NoProfile","-Command",cmd}};
+		proc.join();
+		if(proc.return_code()!=0) Spr(native_unzip_fail+zip_path);
+	}catch(const std::exception&){Spr(native_unzip_fail+zip_path);}
+	return;
 }
 //把version json的arguments.jvm/game数组展开到out
 void CollectArgs(const json &arr,std::vector<std::string> &out,const std::string &ver,const std::string &game_dir,const std::string &assets_root,const std::string &natives,const std::string &cp,const std::string &asset_index){
