@@ -470,6 +470,7 @@ std::vector<VERSION_ENTRY> ParseEntries(const json &manifest){
 	std::vector<VERSION_ENTRY> v;
 	if(!manifest.contains("versions")||!manifest["versions"].is_array()) return v;
 	for(const auto &e:manifest["versions"]){
+		if(!e.is_object()) continue;
 		VERSION_ENTRY ve;
 		ve.id=e.value("id","");
 		ve.release_time=e.value("releaseTime","");
@@ -867,6 +868,7 @@ std::optional<json> LoadVersionJson(const std::string &ver,int depth=0){
 		if(!merged.contains("libraries")||!merged["libraries"].is_array()) merged["libraries"]=json::array();
 		auto &arr=merged["libraries"];
 		for(auto &lib:mcv["libraries"]){
+			if(!lib.is_object()) continue;
 			std::string name=lib.value("name","");
 			//取group:artifact作为键;native条目要带上classifier,避免和主jar误合并
 			std::string key=name;
@@ -1156,7 +1158,8 @@ std::vector<std::string> DefaultJvmArgs(const std::string &memuse,const std::str
 }
 //把用户自定义参数和缺失的默认项合并
 std::vector<std::string> MergeJvmArgs(const std::string &custom,const std::string &memuse,const std::string &memmgr){
-	std::vector<std::string> v=SplitBySpace(custom);
+	std::vector<std::string> v;
+	if(!ParseLine(custom,v)) v=SplitBySpace(custom);
 	bool has_xms=false,has_xmx=false,has_enc=false,has_gc=false;
 	for(const auto &t:v){
 		if(t.starts_with("-Xms")) has_xms=true;
@@ -1837,44 +1840,32 @@ bool DoSet(const std::vector<std::string> &args,const std::string &ver){
 						case 'D':case 'd':val="d";break;
 					}
 				}
-				else{//数字x数字
-					//检查是否合法
-					int locatex=-1,strsize=int(args[1].size()),locate1=-1,locate2=-1;
-					if(strsize>11) report=&error_par;
+				else{
+					std::string s=args[1];
+					for(char &c:s) if(c=='X') c='x';
+					std::vector<std::string> parts;
+					pystring::split(s,parts,"x");
+					if(parts.size()>2) report=&too_many_x;
+					else if(parts.size()<2) report=&error_par;
 					else{
-						for(int i=0;i<strsize;i++){//确保只有数字和x
-							char tmp=args[1][i];
-							if(tmp=='x'||tmp=='X'){
-								if(locatex!=-1){
-									report=&too_many_x;
-									break;
-								}
-								else locatex=i;
-							}
-							else if(isdigit(static_cast<unsigned char>(tmp))){
-								if(locatex==-1){
-									if(locate1==-1) locate1=i;
-								}
-								else if(locate2==-1) locate2=i;
-							}
-							else{
-								report=&error_par;
-								break;
-							}
-						}
-					}
-					if(!report&&(locatex==-1||locate1==-1||locate2==-1)) report=&error_par;
-					else if(!report&&(args[1][locate1]=='0'||args[1][locate2]=='0')) report=&leading_zero;
-					else if(!report){//拆分
-						int winx=0,winy=0,scrx=GetSystemMetrics(SM_CXSCREEN),scry=GetSystemMetrics(SM_CYSCREEN);
-						auto res1=std::from_chars(args[1].data()+locate1,args[1].data()+locatex,winx);
-						auto res2=std::from_chars(args[1].data()+locate2,args[1].data()+strsize,winy);
-						if(res1.ec!=std::errc()||res2.ec!=std::errc()) report=&error_par;
-						else if(winx>32767||winy>32767) report=&too_large_num;
+						std::string wx=parts[0],wy=parts[1];
+						if(wx.empty()||wy.empty()) report=&error_par;
+						else if(parts[0][0]=='0'||parts[1][0]=='0') report=&leading_zero;
 						else{
-							if(winx>scrx||winy>scry) report=&out_of_scr;
-							val=args[1];//警告但保存
-							val[locatex]='x';
+							if(wx.size()>5||wy.size()>5) report=&too_large_num;//超过32767就不合法，防止整型溢出
+							else{
+								int winx=0,winy=0,scrx=GetSystemMetrics(SM_CXSCREEN),scry=GetSystemMetrics(SM_CYSCREEN);
+								const char *bx=wx.data(),*by=wy.data(),*ex=bx+wx.size(),*ey=by+wy.size();
+								auto rx=std::from_chars(bx,ex,winx,10),ry=std::from_chars(by,ey,winy,10);
+								if(rx.ec!=std::errc()||rx.ptr!=ex||ry.ec!=std::errc()||ry.ptr!=ey) report=&error_par;
+								else{
+									if(winx>32767||winy>32767) report=&too_large_num;
+									else{
+										if(winx>scrx||winy>scry) report=&out_of_scr;
+										val=s;
+									}
+								}
+							}
 						}
 					}
 				}
@@ -1900,27 +1891,29 @@ bool DoSet(const std::vector<std::string> &args,const std::string &ver){
 					val=args[1];
 					val[strsize-1]=tmp;
 					bool validpar=true;
-					long long num=args[1][0]-'0';
-					if(num<0||num>9){
+					if(!std::isdigit(static_cast<unsigned char>(args[1][0]))){
 						Spr(error_par);
 						validpar=false;
 					}
-					else if(num==0){
-						Spr(leading_zero);
-						validpar=false;
-					}
-					if(validpar){
-						for(int i=1;i<strsize-1;i++){
-							if(!isdigit(static_cast<unsigned char>(args[1][i]))){
-								Spr(error_par);
-								validpar=false;
-								break;
-							}
-							num=num*10+(args[1][i]-'0');
-							if(num>lim){
-								Spr(too_large_num);
-								validpar=false;
-								break;
+					else{
+						long long num=args[1][0]-'0';
+						if(num==0){
+							Spr(leading_zero);
+							validpar=false;
+						}
+						else{
+							for(int i=1;i<strsize-1;i++){
+								if(!isdigit(static_cast<unsigned char>(args[1][i]))){
+									Spr(error_par);
+									validpar=false;
+									break;
+								}
+								num=num*10+(args[1][i]-'0');
+								if(num>lim){
+									Spr(too_large_num);
+									validpar=false;
+									break;
+								}
 							}
 						}
 					}
@@ -1957,7 +1950,8 @@ bool DoSet(const std::vector<std::string> &args,const std::string &ver){
 			std::string joined;
 			for(size_t i=1;i<args.size();i++){
 				if(i>1) joined+=' ';
-				joined+=args[i];
+				if(args[i].find(' ')!=NPOS||args[i].find('\t')!=NPOS) joined+='"'+args[i]+'"';
+				else joined+=args[i];
 			}
 			if(joined=="d"||joined=="D"){
 				key="args";
